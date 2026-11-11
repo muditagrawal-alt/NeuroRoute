@@ -17,9 +17,24 @@ jobs:
       - run: uv run ruff check app tests ../bench ../scripts
       - run: uv run pytest -q
 
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
   docker:
     runs-on: ubuntu-latest
-    needs: backend
+    needs: [backend, website]
     steps:
       - uses: actions/checkout@v4
       - name: Build image
@@ -30,4 +45,5 @@ jobs:
           for i in $(seq 1 60); do curl -fs localhost:7860/healthz && break; sleep 2; done
           curl -fs localhost:7860/healthz
           curl -fs localhost:7860/ui/ | grep -q "NeuroRoute"
+          curl -fs localhost:7860/ | grep -q "every request gets its own pathway"
           docker logs nr | tail -20

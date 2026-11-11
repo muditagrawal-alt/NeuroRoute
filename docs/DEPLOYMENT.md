@@ -1,7 +1,7 @@
 # Deploying NeuroRoute
 
-NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway and the dashboard (`/ui`) run in one
-process. A deployment needs three free API keys and, optionally, a free Postgres database.
+NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway, the dashboard (`/ui`) and the landing
+page (`/`, built from `website/` in a Node build stage) run in one process. A deployment needs three free API keys and, optionally, a free Postgres database.
 
 ```
                 ┌──────────────── one container (Dockerfile at repo root) ────────────────┐
@@ -58,7 +58,7 @@ and wakes on the next visit.
      README from `deploy/huggingface/README.md`.
    - **By hand:** `git clone https://huggingface.co/spaces/you/neuroroute`, copy the project in, replace its
      `README.md` with `deploy/huggingface/README.md`, commit and push.
-4. Open `https://you-neuroroute.hf.space/ui`.
+4. Open `https://you-neuroroute.hf.space` (landing page) or `/ui` (console).
 
 ## 4. Option B: Render
 

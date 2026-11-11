@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     demo_max_tokens: int = 1024
 
     config_dir: Path = BACKEND_DIR / "config"
+    # Built landing page (website/ → npm run build). Served at "/" when present; otherwise "/" opens the console.
+    site_dir: Path = REPO_DIR / "website" / "dist"
     docs_dir: Path = REPO_DIR / "data" / "docs"
     artifacts_dir: Path = BACKEND_DIR / "artifacts"
 

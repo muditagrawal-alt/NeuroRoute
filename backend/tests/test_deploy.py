@@ -149,3 +149,22 @@ async def test_feedback_sent_before_the_trace_is_stored_still_lands(settings, mo
         r = await c.post("/v1/feedback", json={"trace_id": tid, "correct": True})
         assert r.status_code == 200 and r.json()["memory_updated"] is True
         await asyncio.gather(*pending)
+
+
+async def test_landing_page_is_served_at_root_when_built(settings, tmp_path):
+    site = tmp_path / "site"
+    (site / "assets").mkdir(parents=True)
+    (site / "index.html").write_text("<title>NeuroRoute landing</title>")
+    (site / "assets" / "app.js").write_text("console.log(1)")
+    async with make_client(settings.model_copy(update={"site_dir": site})) as c:
+        assert "NeuroRoute landing" in (await c.get("/")).text
+        assert (await c.get("/assets/app.js")).status_code == 200
+        assert (await c.get("/healthz")).status_code == 200  # API routes keep priority
+        assert (await c.get("/v1/models")).status_code == 200
+        assert (await c.get("/ui/")).status_code == 200
+
+
+async def test_root_opens_the_console_without_a_built_site(settings, tmp_path):
+    async with make_client(settings.model_copy(update={"site_dir": tmp_path / "missing"})) as c:
+        r = await c.get("/", follow_redirects=False)
+        assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"

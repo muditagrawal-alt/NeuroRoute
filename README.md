@@ -425,6 +425,7 @@ routing saves at paid list prices.
 | Tools | Exact rational arithmetic (stdlib `ast` + `fractions`) for the arithmetic audit, `ddgs` (web search), in-memory vector index | Deterministic, free, no API keys, no extra dependency |
 | Storage | **SQLAlchemy 2** async + SQLite (Postgres/Neon via `DATABASE_URL`) | Zero setup locally, managed DB in prod |
 | Dashboard | **Zero-build HTML + JS + SVG** served by the gateway at `/ui` | One process, works offline, no CORS, no Node toolchain |
+| Website | **Vite + React 19 + Tailwind v4**, [React Bits](https://reactbits.dev) animations (Motion, GSAP ScrollTrigger, WebGL), Lenis smooth scroll | Scroll-told product page at `/`; its numbers are generated from the benchmark results |
 | Benchmark | Python harness, response disk cache, HF datasets-server samples | Reproducible; reruns cost nothing |
 | Quality | pytest + pytest-asyncio (offline fake providers), ruff | Tests run with no keys and no network |
 | Packaging / deploy | One Docker image (gateway + dashboard), `docker-compose.yml` (+ Postgres), `render.yaml`, Hugging Face Space workflow | Free hosting. Production lockdown, rate-limited demo key, learned state persisted in Postgres. |
@@ -454,7 +455,8 @@ neuroroute/
 ├── deploy/huggingface/     Space README (Docker SDK header)
 ├── docs/                   DEPLOYMENT.md, technical design, implementation plan
 ├── scripts/                check_providers.py, demo.py
-├── Dockerfile              one image: API + dashboard (cloud profile, production defaults)
+├── website/                product landing page (Vite + React + React Bits), served at "/"
+├── Dockerfile              one image: landing page + API + dashboard (cloud profile, production defaults)
 ├── docker-compose.yml      gateway + Postgres
 └── render.yaml             Render Blueprint
 ```
@@ -529,7 +531,7 @@ it has passed the confidence check, never a draft that is later replaced.
 
 ## 12. Deploy
 
-One Docker image serves the API and the dashboard. The cloud profile needs **three free keys: Groq, Gemini, NVIDIA**.
+One Docker image serves the landing page (`/`), the console (`/ui`) and the API (`/v1`). The cloud profile needs **three free keys: Groq, Gemini, NVIDIA**.
 
 | Host | How | Notes |
 |---|---|---|

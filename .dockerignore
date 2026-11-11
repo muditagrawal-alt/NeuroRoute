@@ -16,4 +16,5 @@ bench/results/*.log
 bench/datasets/raw_rows.json
 docs
 backend/tests
-node_modules
+**/node_modules
+website/dist

@@ -1,7 +1,17 @@
-# NeuroRoute gateway + dashboard in one image.
+# NeuroRoute in one image: landing page at /, console at /ui, OpenAI-compatible API at /v1.
 # Works on Hugging Face Spaces (Docker SDK, port 7860), Render, Railway, Fly.io, Cloud Run or any host.
 #   docker build -t neuroroute .
-#   docker run -p 7860:7860 --env-file .env neuroroute     →  http://localhost:7860/ui
+#   docker run -p 7860:7860 --env-file .env neuroroute     →  http://localhost:7860
+
+# Stage 1: build the landing page (static files only; Node is not in the final image).
+FROM node:24-slim AS site
+WORKDIR /site
+COPY website/package.json website/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY website/ ./
+RUN npm run build
+
+# Stage 2: the gateway.
 FROM python:3.12-slim-bookworm
 
 # Containers default to the cloud profile (Groq + Gemini + NVIDIA). For the hybrid profile set
@@ -24,6 +34,7 @@ COPY backend/artifacts ./artifacts
 COPY data /app/data
 # Benchmark report for the dashboard's Benchmark tab (/v1/bench/latest)
 COPY bench/results /app/bench/results
+COPY --from=site /site/dist /app/website/dist
 
 RUN useradd -m -u 1000 user && chown -R user /app
 USER user

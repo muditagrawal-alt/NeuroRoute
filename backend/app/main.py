@@ -59,6 +59,11 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
     ui_dir = Path(__file__).parent / "ui"
     if ui_dir.exists():
         app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
+    site_dir = settings.site_dir
+    if (site_dir / "index.html").exists():
+        # Landing page at "/" (mounted last, so /v1, /admin, /ui, /docs and /healthz keep priority).
+        app.mount("/", StaticFiles(directory=site_dir, html=True), name="site")
+    elif ui_dir.exists():
 
         @app.get("/", include_in_schema=False)
         async def root():
