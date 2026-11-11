@@ -98,6 +98,13 @@ async def stats_stream(request: Request, _: int | None = ApiKeyDep):
 async def feedback(body: FeedbackRequest, request: Request, api_key_id: int | None = ApiKeyDep):
     services = request.app.state.services
     ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, api_key_id)
+    # Traces are stored by a background task after the response is sent, so feedback sent straight away can
+    # arrive first. If this process just served the trace, give the write a moment.
+    for _ in range(20):
+        if ok or body.trace_id not in services.orchestrator._recent:
+            break
+        await asyncio.sleep(0.05)
+        ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, api_key_id)
     if not ok:
         raise HTTPException(404, "trace not found")
     # Anonymous public-demo feedback is recorded but never trains the shared router: otherwise anyone could

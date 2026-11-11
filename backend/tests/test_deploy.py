@@ -124,3 +124,28 @@ async def test_feedback_only_from_the_requesting_key_and_never_trains_on_demo_tr
         r = await c.post("/v1/feedback", json={"trace_id": own, "correct": True},
                          headers={"Authorization": "Bearer nr_test"})
         assert r.status_code == 200 and r.json()["memory_updated"] is True
+
+
+async def test_feedback_sent_before_the_trace_is_stored_still_lands(settings, monkeypatch):
+    import asyncio
+
+    from app.api import chat as chat_api
+
+    real = chat_api._persist
+
+    async def slow_persist(*args):  # the trace write lands 0.3 s after the response
+        await asyncio.sleep(0.3)
+        await real(*args)
+
+    pending = []
+
+    async def schedule(*args):  # returns at once, like a real server finishing the response first
+        pending.append(asyncio.get_running_loop().create_task(slow_persist(*args)))
+
+    monkeypatch.setattr(chat_api, "_persist", schedule)
+    async with make_client(settings) as c:
+        r = await c.post("/v1/chat/completions", json=body(neuroroute={"cache": False}))
+        tid = r.json()["neuroroute"]["trace_id"]
+        r = await c.post("/v1/feedback", json={"trace_id": tid, "correct": True})
+        assert r.status_code == 200 and r.json()["memory_updated"] is True
+        await asyncio.gather(*pending)
