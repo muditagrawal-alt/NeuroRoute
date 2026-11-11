@@ -503,11 +503,22 @@ function scatter(points, { xLabel, yLabel, logX = true }) {
   if (logX) for (let e = Math.ceil(x0); e <= Math.floor(x1); e++) g += `<line class="grid" y1="${T}" y2="${H - B}" x1="${sx(10 ** e)}" x2="${sx(10 ** e)}"/><text x="${sx(10 ** e)}" y="${H - B + 16}" text-anchor="middle">$${(10 ** e).toPrecision(1)}</text>`;
   g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/><line class="axis" x1="${L}" x2="${L}" y1="${T}" y2="${H - B}"/>`;
   g += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">${esc(xLabel)}</text><text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(yLabel)}</text>`;
-  for (const p of points) {
-    const cx = sx(p.x), cy = sy(p.y);
+  // Place each label beside its point, trying right, left, above and below until it overlaps no other label.
+  const CH = 6.6, LH = 13;
+  const placed = points.map((p) => ({ x0: sx(p.x) - 8, x1: sx(p.x) + 8, y0: sy(p.y) - 8, y1: sy(p.y) + 8 })); // dots are obstacles too
+  const box = (x, y, anchor, w) => ({ x0: anchor === "end" ? x - w : x, x1: anchor === "end" ? x : x + w, y0: y - LH + 3, y1: y + 3 });
+  const clash = (b) => b.x0 < L || b.x1 > W - R || placed.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+  for (const p of [...points].sort((a, b) => (b.big ? 1 : 0) - (a.big ? 1 : 0))) {
+    const cx = sx(p.x), cy = sy(p.y), w = p.label.length * CH;
     g += p.hollow ? `<circle cx="${cx}" cy="${cy}" r="6" fill="none" stroke="${p.c}" stroke-width="2"/>` : `<circle cx="${cx}" cy="${cy}" r="${p.big ? 7 : 5.5}" fill="${p.c}"/>`;
-    const anchor = cx > W - 150 ? "end" : "start";
-    g += `<text class="pt-label" x="${cx + (anchor === "end" ? -10 : 10)}" y="${cy + (p.dy || 4)}" text-anchor="${anchor}">${esc(p.label)}</text>`;
+    const tries = [[10, 4, "start"], [-10, 4, "end"], [8, -10, "start"], [8, 18, "start"], [-8, -10, "end"], [-8, 18, "end"]];
+    let pick = tries[0], b = box(cx + pick[0], cy + pick[1], pick[2], w);
+    for (const t of tries) {
+      const tb = box(cx + t[0], cy + t[1], t[2], w);
+      if (!clash(tb)) { pick = t; b = tb; break; }
+    }
+    placed.push(b);
+    g += `<text class="pt-label" x="${cx + pick[0]}" y="${cy + pick[1]}" text-anchor="${pick[2]}">${esc(p.label)}</text>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
