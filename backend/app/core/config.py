@@ -1,0 +1,83 @@
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+REPO_DIR = BACKEND_DIR.parent
+DEFAULT_DEV_KEY = "nr_dev_local"
+DEFAULT_ADMIN_TOKEN = "change-me"
+
+
+class Settings(BaseSettings):
+    # Blank values (e.g. "NR_EMBEDDER=" copied from .env.example) fall back to the defaults below.
+    model_config = SettingsConfigDict(env_file=(REPO_DIR / ".env", BACKEND_DIR / ".env"), extra="ignore",
+                                      env_ignore_empty=True)
+
+    # Cloud providers (free tiers). Only needed for the cloud / hybrid profiles.
+    groq_api_key: str = ""
+    gemini_api_key: str = ""
+    nvidia_api_key: str = ""
+
+    database_url: str = f"sqlite+aiosqlite:///{BACKEND_DIR / 'neuroroute.db'}"
+    admin_token: str = DEFAULT_ADMIN_TOKEN
+    dev_api_key: str = DEFAULT_DEV_KEY
+    cors_origins: str = "*"
+
+    # Deployment. In production the default dev key and admin token are refused, so a public URL
+    # can't be used with the well-known local defaults.
+    nr_env: str = "development"  # development | production
+    # Optional key for a public demo: prefilled in the dashboard, rate-limited per IP and per day.
+    public_demo_key: str = ""
+    demo_rpm_per_ip: int = 8
+    demo_daily_cap: int = 300
+    demo_max_tokens: int = 1024
+
+    config_dir: Path = BACKEND_DIR / "config"
+    docs_dir: Path = REPO_DIR / "data" / "docs"
+    artifacts_dir: Path = BACKEND_DIR / "artifacts"
+
+    nr_conf_threshold: float = 0.75
+    nr_max_escalations: int = 2
+    nr_max_llm_calls: int = 8
+    nr_request_timeout_s: float = 60.0
+    nr_embedder: str = "auto"  # auto | fastembed | hashing
+    nr_enable_web_search: bool = True
+    nr_use_guard_model: bool = True
+    # Which tier registry to load from config/: models.yaml (cloud free tiers), models.local.yaml
+    # (Ollama, fully offline) or models.hybrid.yaml (local small tiers + cloud large tiers).
+    nr_models_file: str = "models.yaml"
+    ollama_base_url: str = "http://localhost:11434"
+    nr_cache_enabled: bool = True
+    nr_memory_enabled: bool = True
+
+    def key_for(self, env_name: str | None) -> str:
+        return (getattr(self, env_name.lower(), "") or "") if env_name else ""
+
+    @property
+    def models_path(self) -> Path:
+        return self.config_dir / self.nr_models_file
+
+    @property
+    def production(self) -> bool:
+        return self.nr_env.lower() in ("prod", "production")
+
+    @property
+    def profile(self) -> str:
+        """local | cloud | hybrid (or the registry file's stem): learned artifacts are per profile,
+        because outcomes measured on one model ladder don't transfer to another."""
+        name = Path(self.nr_models_file).name
+        return {"models.yaml": "cloud", "models.local.yaml": "local", "models.hybrid.yaml": "hybrid"}.get(
+            name, re.sub(r"^models\.|\.ya?ml$", "", name))
+
+    def artifact_paths(self, embedder_name: str) -> tuple[Path, Path]:
+        """(experience memory, confidence calibration) for this profile and embedder."""
+        emb = re.sub(r"[^a-zA-Z0-9]+", "_", embedder_name).strip("_")
+        return (self.artifacts_dir / f"experience-{self.profile}-{emb}.npz",
+                self.artifacts_dir / f"confidence-{self.profile}.json")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

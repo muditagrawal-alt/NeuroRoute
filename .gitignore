@@ -1,0 +1,17 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+*.db
+*.db-journal
+.pytest_cache/
+.ruff_cache/
+bench/cache/
+node_modules/
+.next/
+.DS_Store
+bench/results/*.log
+bench/results/latest-smoke*
+bench/results/latest-*-smoke*
+backend/artifacts/*.tmp.npz
+.playwright-cli/
