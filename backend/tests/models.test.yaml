@@ -1,0 +1,13 @@
+# Stable registry for the offline test-suite (the real config/models.yaml changes with provider catalogues).
+providers:
+  groq: {base_url: https://groq.invalid/v1, key_env: GROQ_API_KEY}
+  gemini: {base_url: https://gemini.invalid/v1, key_env: GEMINI_API_KEY}
+  nvidia: {base_url: https://nvidia.invalid/v1, key_env: NVIDIA_API_KEY}
+tiers:
+  T0: [{provider: groq, model: small-a, rpm: 30}, {provider: nvidia, model: small-b}]
+  T1: [{provider: groq, model: medium-a}, {provider: gemini, model: medium-b}]
+  T2: [{provider: groq, model: large-a, params: {reasoning_effort: low}}, {provider: nvidia, model: large-b}]
+  T3: [{provider: groq, model: large-a, params: {reasoning_effort: high}}, {provider: nvidia, model: reason-b}]
+  V: [{provider: gemini, model: vision-a}]
+  J: [{provider: gemini, model: judge-a}, {provider: groq, model: large-a}]
+  G: [{provider: nvidia, model: guard-a}]

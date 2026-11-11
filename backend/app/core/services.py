@@ -1,0 +1,112 @@
+"""Builds and holds the long-lived components (one instance per app)."""
+
+import logging
+from dataclasses import dataclass
+
+from app.cache.semantic_cache import AnswerCache
+from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY, Settings
+from app.core.ratelimit import DemoLimiter
+from app.db.session import make_engine, make_sessionmaker
+from app.execution.confidence import ConfidenceModel
+from app.execution.orchestrator import Orchestrator
+from app.execution.tools.retrieve import Retriever
+from app.providers.pool import Caller, ProviderPool
+from app.providers.pricing import Pricing
+from app.providers.quota import QuotaManager
+from app.providers.registry import Registry
+from app.routing.embeddings import build_embedder
+from app.routing.estimator import load_estimator
+from app.routing.memory import ExperienceMemory
+from app.telemetry.events import EventBus
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Services:
+    settings: Settings
+    registry: Registry
+    quota: QuotaManager
+    pool: ProviderPool
+    pricing: Pricing
+    retriever: Retriever
+    orchestrator: Orchestrator
+    events: EventBus
+    engine: object
+    sessionmaker: object
+    memory: ExperienceMemory | None = None
+    cache: AnswerCache | None = None
+    demo_limiter: DemoLimiter | None = None
+
+
+def build_services(settings: Settings, caller: Caller | None = None, embedder=None) -> Services:
+    registry = Registry.load(settings.models_path, settings)
+    if not registry.enabled:
+        log.warning("no provider API keys found — set GROQ_API_KEY etc. in .env")
+    quota = QuotaManager()
+    pool = ProviderPool(settings, registry, quota, caller=caller)
+    pricing = Pricing.load(settings.config_dir / "pricing.yaml")
+    embedder = embedder or build_embedder(settings.nr_embedder, settings.ollama_base_url)
+    retriever = Retriever(embedder)
+    if settings.docs_dir.exists():
+        n = retriever.index_dir(settings.docs_dir)
+        log.info("indexed %d doc chunks from %s with %s", n, settings.docs_dir, embedder.name)
+    memory_path, confidence_path = settings.artifact_paths(embedder.name)
+    memory = None
+    if settings.nr_memory_enabled:
+        memory = ExperienceMemory.load(memory_path, embedder.dim, embedder.name)
+        log.info("experience memory (%s profile): %d seed items from %s", settings.profile, len(memory),
+                 memory_path.name)
+    estimator = load_estimator(settings.artifacts_dir, memory)
+    confidence_model = ConfidenceModel.load(confidence_path)
+    if confidence_model:
+        log.info("calibrated confidence model loaded from %s", confidence_path.name)
+    cache = AnswerCache() if settings.nr_cache_enabled else None
+    events = EventBus()
+    orchestrator = Orchestrator(settings, registry, pool, pricing, embedder, retriever, estimator,
+                                memory=memory, cache=cache, confidence_model=confidence_model, events=events)
+    engine = make_engine(settings.database_url)
+    demo = DemoLimiter(settings.demo_rpm_per_ip, settings.demo_daily_cap) if settings.public_demo_key else None
+    if settings.production:
+        if settings.dev_api_key == DEFAULT_DEV_KEY:
+            log.warning("production: the default dev API key is disabled; create keys with POST /admin/keys")
+        if settings.admin_token == DEFAULT_ADMIN_TOKEN:
+            log.warning("production: ADMIN_TOKEN is not set, so admin endpoints are disabled")
+    return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
+                    engine, make_sessionmaker(engine), memory, cache, demo)
+
+
+async def attach_memory_persistence(services: Services) -> int:
+    """Merge experience learned online (DB) into the seed memory, then persist new outcomes as they
+    arrive. Returns the number of rows restored."""
+    memory = services.memory
+    if memory is None:
+        return 0
+    import asyncio
+
+    import numpy as np
+
+    from app.db import repo
+
+    profile, embedder = services.settings.profile, memory.embedder_name
+    rows = await repo.load_experience(services.sessionmaker, profile, embedder)
+    for r in rows:
+        memory.add(np.frombuffer(r.vector, dtype=np.float32), r.labels, r.source, key=r.key)
+    tasks: set = set()
+
+    def persist(key, vec, outcomes, source):
+        if key is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        t = loop.create_task(repo.upsert_experience(
+            services.sessionmaker, profile, embedder, key, np.asarray(vec, dtype=np.float32).tobytes(),
+            outcomes, source))
+        tasks.add(t)
+        t.add_done_callback(tasks.discard)
+
+    memory.on_add = persist
+    memory._persist_tasks = tasks  # keep references so pending writes aren't garbage-collected
+    return len(rows)
