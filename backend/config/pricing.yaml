@@ -1,0 +1,13 @@
+# Shadow pricing: USD per 1M tokens for an *equivalent paid* model at public list prices.
+# The free tiers cost $0, so these numbers are what a company would pay in production.
+# Placeholder values; update them to the paid models you want to compare against.
+tiers:
+  T0: {reference: "small model (gpt-4o-mini class)", input: 0.15, output: 0.60}
+  T1: {reference: "medium model (gpt-4.1-mini class)", input: 0.40, output: 1.60}
+  T2: {reference: "large model (gpt-4.1 class)", input: 2.00, output: 8.00}
+  T3: {reference: "reasoning model (o3 class)", input: 2.00, output: 8.00}
+  V:  {reference: "vision model (flash class)", input: 0.30, output: 2.50}
+  J:  {reference: "judge model (flash-lite class)", input: 0.10, output: 0.40}
+  G:  {reference: "guard model", input: 0.20, output: 0.20}
+# "What would this request cost if every request went to one big model?"
+baseline_tier: T2

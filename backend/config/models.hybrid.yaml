@@ -1,0 +1,159 @@
+# Hybrid tier registry: local Ollama models serve the cheap tiers (private, $0, no quota);
+# Groq / NVIDIA / Gemini serve the large, reasoning, vision and verifier tiers, with the local
+# models as fallback when cloud quota runs out. Built by merging models.local.yaml and models.yaml.
+# T3 (reasoning) is cloud-only: local thinking on a laptop is too slow to serve (see models.local.yaml).
+# Select with NR_MODELS_FILE=models.hybrid.yaml (needs Ollama running and the cloud keys).
+providers:
+  ollama:
+    base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}/v1
+    requires_key: false
+    logprobs: true
+    local: true
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    key_env: GEMINI_API_KEY
+  nvidia:
+    base_url: https://integrate.api.nvidia.com/v1
+    key_env: NVIDIA_API_KEY
+tiers:
+  T0:
+  - provider: ollama
+    model: qwen3.5:2b
+    params:
+      reasoning_effort: none
+  - provider: groq
+    model: openai/gpt-oss-20b
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    params:
+      reasoning_effort: low
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-bolt-e4b
+    rpm: 40
+  - provider: gemini
+    model: gemini-3.5-flash-lite
+    rpm: 15
+    rpd: 1000
+  T1:
+  - provider: ollama
+    model: qwen2.5:7b-instruct
+  - provider: ollama
+    model: qwen3.5:9b
+    params:
+      reasoning_effort: none
+  - provider: groq
+    model: qwen/qwen3.8-27b
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    params:
+      reasoning_effort: none
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    rpm: 40
+  - provider: gemini
+    model: gemini-3.5-flash-lite
+    rpm: 15
+    rpd: 1000
+  T2:
+  - provider: groq
+    model: openai/gpt-oss-120b
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    params:
+      reasoning_effort: low
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    rpm: 40
+  - provider: gemini
+    model: gemini-3.5-flash
+    rpm: 10
+    rpd: 500
+    params:
+      reasoning_effort: none
+  - provider: ollama
+    model: qwen3.5:9b
+    params:
+      reasoning_effort: none
+  - provider: ollama
+    model: gemma4:12b
+    params:
+      reasoning_effort: none
+  T3:
+  - provider: groq
+    model: openai/gpt-oss-120b
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    params:
+      reasoning_effort: high
+  - provider: nvidia
+    model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+    rpm: 40
+  - provider: gemini
+    model: gemini-3.5-flash
+    rpm: 10
+    rpd: 500
+    params:
+      reasoning_effort: high
+  V:
+  - provider: groq
+    model: qwen/qwen3.8-27b
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    params:
+      reasoning_effort: none
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    rpm: 40
+  - provider: gemini
+    model: gemini-3.5-flash
+    rpm: 10
+    rpd: 500
+    params:
+      reasoning_effort: none
+  - provider: ollama
+    model: gemma4:12b
+    params:
+      reasoning_effort: none
+  - provider: ollama
+    model: qwen3.5:9b
+    params:
+      reasoning_effort: none
+  J:
+  - provider: gemini
+    model: gemini-3.5-flash-lite
+    rpm: 15
+    rpd: 1000
+    timeout_s: 10
+  - provider: gemini
+    model: gemini-3.5-flash
+    rpm: 10
+    rpd: 500
+    timeout_s: 10
+    params:
+      reasoning_effort: none
+  - provider: groq
+    model: openai/gpt-oss-120b
+    rpm: 30
+    rpd: 1000
+    timeout_s: 10
+    tpm: 8000
+    params:
+      reasoning_effort: low
+  - provider: ollama
+    model: gemma4:12b
+    params:
+      reasoning_effort: none
+  - provider: ollama
+    model: qwen2.5:7b-instruct
+  G:
+  - provider: nvidia
+    model: meta/llama-guard-4-12b
+    rpm: 40

@@ -1,0 +1,31 @@
+# Fully local tier registry (Ollama). No API keys, no rate limits, works offline.
+# Select with NR_MODELS_FILE=models.local.yaml.  Pull models first:
+#   ollama pull qwen3.5:2b qwen3.5:9b qwen2.5:7b-instruct gemma4:12b nomic-embed-text
+# Thinking models (qwen3.5, gemma4) are switched with reasoning_effort: "none" = off.
+#
+# No T3 (thinking) tier locally. Measured on an Apple M4 / 24 GB: qwen3.5:9b with thinking on took about
+# 4 minutes per maths question and 9 of 10 runs used the whole 4,096-token budget on reasoning and
+# returned no answer (benchmark, Nov 2026). The local ladder therefore stops at T2, and hard requests
+# that need a reasoning model use the hybrid profile, where T3 is Groq gpt-oss-120b (about 1 s).
+providers:
+  ollama:
+    base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}/v1
+    requires_key: false
+    logprobs: true
+    local: true
+
+tiers:
+  T0:  # small: easy chat, rewrite, classify
+    - {provider: ollama, model: "qwen3.5:2b", params: {reasoning_effort: none}}
+  T1:  # medium: typical Q&A, RAG answers
+    - {provider: ollama, model: "qwen2.5:7b-instruct"}
+    - {provider: ollama, model: "qwen3.5:9b", params: {reasoning_effort: none}}
+  T2:  # large: hard reasoning, code
+    - {provider: ollama, model: "qwen3.5:9b", params: {reasoning_effort: none}}
+    - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
+  V:   # vision (+ audio on gemma4)
+    - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
+    - {provider: ollama, model: "qwen3.5:9b", params: {reasoning_effort: none}}
+  J:   # verifier: a different model family from the Qwen generators
+    - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
+    - {provider: ollama, model: "qwen2.5:7b-instruct"}

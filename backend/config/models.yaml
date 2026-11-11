@@ -1,0 +1,51 @@
+# Cloud tier registry: Groq + Google Gemini + NVIDIA NIM free tiers (the deployment profile).
+# Every model below was checked against the providers' live catalogues with free keys (Nov 2026).
+# Re-check any time with:  uv run python ../scripts/check_providers.py
+#
+# Limits are per model. Groq returns rate-limit headers (requests/day and tokens/minute) which the
+# quota manager reads live, so the rpm/rpd/tpm numbers here are only the starting assumption.
+# Groq free tier: 1000 requests/day, 8000 tokens/minute per model. NVIDIA: ~40 requests/minute.
+# Gemini free-tier limits vary by model and demand; it is used for verification and as a fallback.
+#
+# Order matters: first available (key present, quota left, circuit closed) wins, the rest are failover.
+# Model families are spread on purpose: generators are Qwen / OpenAI gpt-oss / NVIDIA Nemotron,
+# the verifier (J) is Google Gemini, so answers are never graded by their own family.
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    key_env: GEMINI_API_KEY
+  nvidia:
+    base_url: https://integrate.api.nvidia.com/v1
+    key_env: NVIDIA_API_KEY
+
+tiers:
+  T0:  # small & fast: easy chat, rewrite, classify (~0.4 s)
+    - {provider: groq, model: openai/gpt-oss-20b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: low}}
+    - {provider: nvidia, model: nvidia/nemotron-3.5-bolt-e4b, rpm: 40}
+    - {provider: gemini, model: gemini-3.5-flash-lite, rpm: 15, rpd: 1000}
+  T1:  # medium: typical Q&A, RAG answers (~0.2–0.8 s)
+    - {provider: groq, model: qwen/qwen3.8-27b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: none}}
+    - {provider: nvidia, model: nvidia/nemotron-3.5-super-vl-120b-a12b, rpm: 40}
+    - {provider: gemini, model: gemini-3.5-flash-lite, rpm: 15, rpd: 1000}
+  T2:  # large: hard reasoning, code (~0.5 s)
+    - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: low}}
+    - {provider: nvidia, model: nvidia/nemotron-3.5-super-vl-120b-a12b, rpm: 40}
+    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, params: {reasoning_effort: none}}
+  T3:  # reasoning: maths, proofs, multi-step logic (planner sets the effort)
+    - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: high}}
+    - {provider: nvidia, model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, rpm: 40}
+    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, params: {reasoning_effort: high}}
+  V:   # vision (images)
+    - {provider: groq, model: qwen/qwen3.8-27b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: none}}
+    - {provider: nvidia, model: nvidia/nemotron-3.5-super-vl-120b-a12b, rpm: 40}
+    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, params: {reasoning_effort: none}}
+  J:   # verifier: Google family, different from every generator above. Usually ~1.5 s; free-tier calls
+       # occasionally stall for 10-30 s, so each verifier gets 10 s before the next one is tried.
+    - {provider: gemini, model: gemini-3.5-flash-lite, rpm: 15, rpd: 1000, timeout_s: 10}
+    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, timeout_s: 10, params: {reasoning_effort: none}}
+    - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, timeout_s: 10, params: {reasoning_effort: low}}
+  G:   # safety guard (Llama Guard format: "safe" / "unsafe S<n>")
+    - {provider: nvidia, model: meta/llama-guard-4-12b, rpm: 40}
