@@ -1,0 +1,26 @@
+# Manual deploy to a Hugging Face Space (Docker SDK).
+# One-time setup: create the Space (SDK: Docker), add repository secret HF_TOKEN (write access) and
+# repository variable HF_SPACE (e.g. your-username/neuroroute). Provider keys go in the Space's own
+# Settings → Variables and secrets, never here.
+name: deploy-hf-space
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push a clean snapshot to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          test -n "$HF_TOKEN" && test -n "$HF_SPACE" || { echo "set HF_TOKEN secret and HF_SPACE variable"; exit 1; }
+          cp deploy/huggingface/README.md README.md
+          rm -rf .github docs backend/tests bench/cache bench/datasets/raw_rows.json
+          git config user.email "deploy@users.noreply.huggingface.co"
+          git config user.name "neuroroute-deploy"
+          git checkout --orphan hf-snapshot
+          git add -A && git commit -qm "Deploy $GITHUB_SHA"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" hf-snapshot:main

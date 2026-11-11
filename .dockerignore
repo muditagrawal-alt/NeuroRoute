@@ -1,0 +1,19 @@
+# Keep the build context small and secret-free
+.git
+.github
+**/.DS_Store
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+**/*.db
+**/*.db-journal
+.env
+backend/.env
+bench/cache
+bench/results/*.log
+bench/datasets/raw_rows.json
+docs
+backend/tests
+node_modules

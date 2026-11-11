@@ -1,0 +1,32 @@
+# Local production-like stack: gateway + dashboard + Postgres.
+#   cp .env.example .env   # add GROQ_API_KEY, GEMINI_API_KEY, NVIDIA_API_KEY, ADMIN_TOKEN
+#   docker compose up --build        →  http://localhost:8000/ui
+services:
+  gateway:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://neuroroute:neuroroute@db:5432/neuroroute
+      NR_MODELS_FILE: ${NR_MODELS_FILE_DOCKER:-models.yaml}
+      # Hybrid profile: point the container at Ollama running on the host machine.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      NR_ENV: ${NR_ENV:-production}
+    ports: ["8000:7860"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: neuroroute
+      POSTGRES_PASSWORD: neuroroute
+      POSTGRES_DB: neuroroute
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neuroroute"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  pgdata:

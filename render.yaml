@@ -1,0 +1,26 @@
+# Render Blueprint (render.com → New → Blueprint → pick this repo). Free plan; sleeps when idle.
+# Secrets marked sync:false are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: neuroroute
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: NR_ENV
+        value: production
+      - key: NR_MODELS_FILE
+        value: models.yaml
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: PUBLIC_DEMO_KEY
+        sync: false
+      - key: DATABASE_URL   # e.g. a free Neon Postgres URL; without it the app falls back to SQLite
+        sync: false

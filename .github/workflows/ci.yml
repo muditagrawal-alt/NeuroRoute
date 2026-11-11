@@ -1,0 +1,33 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --group dev
+      - run: uv run ruff check app tests ../bench ../scripts
+      - run: uv run pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t neuroroute:ci .
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name nr -p 7860:7860 -e NR_ENV=development neuroroute:ci
+          for i in $(seq 1 60); do curl -fs localhost:7860/healthz && break; sleep 2; done
+          curl -fs localhost:7860/healthz
+          curl -fs localhost:7860/ui/ | grep -q "NeuroRoute"
+          docker logs nr | tail -20

@@ -1,0 +1,35 @@
+# NeuroRoute gateway + dashboard in one image.
+# Works on Hugging Face Spaces (Docker SDK, port 7860), Render, Railway, Fly.io, Cloud Run or any host.
+#   docker build -t neuroroute .
+#   docker run -p 7860:7860 --env-file .env neuroroute     →  http://localhost:7860/ui
+FROM python:3.12-slim-bookworm
+
+# Containers default to the cloud profile (Groq + Gemini + NVIDIA). For the hybrid profile set
+# NR_MODELS_FILE=models.hybrid.yaml and OLLAMA_BASE_URL to an Ollama server the container can reach.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
+    PORT=7860 NR_MODELS_FILE=models.yaml NR_EMBEDDER=fastembed NR_ENV=production \
+    HF_HOME=/app/.cache/huggingface FASTEMBED_CACHE_PATH=/app/.cache/fastembed
+COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /usr/local/bin/uv
+
+WORKDIR /app/backend
+# Dependencies first (cached layer), exactly as locked.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev --extra ml --extra tools --extra postgres --no-install-project
+# Pre-download the embedding model so cold starts don't hit the network.
+RUN uv run --no-sync python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
+
+COPY backend/app ./app
+COPY backend/config ./config
+COPY backend/artifacts ./artifacts
+COPY data /app/data
+# Benchmark report for the dashboard's Benchmark tab (/v1/bench/latest)
+COPY bench/results /app/bench/results
+
+RUN useradd -m -u 1000 user && chown -R user /app
+USER user
+EXPOSE 7860
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"7860\")}/healthz', timeout=4)"
+# One worker: routing state (quotas, circuit breakers, memory, cache, live events) lives in-process.
+# --proxy-headers so per-IP demo limits see the real client address behind the host's proxy.
+CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
