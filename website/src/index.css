@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "lenis/dist/lenis.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  Design tokens. One accent (signal lime), neutral zinc surfaces, one theme per page (light or dark,
+  following the system until the visitor picks one).
+  Radius rule: buttons and chips are full pills; panels and cards are 16px (rounded-2xl).
+  Z-index scale: nav 40, scroll progress 50. Nothing else is layered.
+*/
+:root {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f2f2f3;
+  --line: rgb(9 9 11 / 0.09);
+  --fg: #111214;
+  --muted: #5b5e66;
+  --accent: #4d7c0f;
+  --accent-strong: #3f6212;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(77 124 15 / 0.1);
+  --danger: #b42318;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --surface: #111316;
+  --surface-2: #181a1e;
+  --line: rgb(255 255 255 / 0.08);
+  --fg: #ececee;
+  --muted: #9b9ea6;
+  --accent: #c3f25c;
+  --accent-strong: #d4f78a;
+  --accent-ink: #0b0c0e;
+  --accent-soft: rgb(195 242 92 / 0.1);
+  --danger: #f97066;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+}
+
+html {
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}

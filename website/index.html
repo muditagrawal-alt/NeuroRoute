@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NeuroRoute: every request gets its own pathway</title>
+    <meta name="description" content="An OpenAI-compatible inference gateway that plans the model, tools and checks for each request, verifies the answer, and escalates only when it pays off." />
+    <meta property="og:title" content="NeuroRoute" />
+    <meta property="og:description" content="Plan the pipeline. Check the answer. Stop when it's enough." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0b0c0e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Apply the saved or system theme before first paint (no flash).
+      (function () {
+        var mode = null;
+        try { mode = localStorage.getItem("nr-theme"); } catch (e) {}
+        if (mode !== "light" && mode !== "dark") {
+          mode = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.classList.toggle("dark", mode === "dark");
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
