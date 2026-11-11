@@ -5,7 +5,7 @@ Most routers only pick a model. NeuroRoute plans the whole pipeline for each req
 
 > **Routers pick a model and hope. NeuroRoute plans the pipeline, checks the answer, escalates when it's worth it, stops when it isn't, and learns from every request.**
 
-**Measured** on 110 held-out items with local models: against the strongest fixed pipeline (always retrieve, use the large model and verify), NeuroRoute's default preset is about as accurate (92 % vs 91 %) at **81 % lower cost per correct answer** and **90 % lower median latency**, with 100 % compliance on high-stakes prompts. [Results and caveats](#7-evaluation-and-results).
+**Measured** on 110 held-out items with local models: against the strongest fixed pipeline (always retrieve, use the large model and verify), NeuroRoute's default preset is about as accurate (92 % vs 91 %) at **81 % lower cost per correct answer** and **90 % lower median latency**, with 100 % compliance on high-stakes prompts. On the free cloud tiers, the `quality` preset reached 98 %, the highest of any configuration, at 59 % lower cost per correct answer than that pipeline. [Results and caveats](#7-evaluation-and-results).
 
 It is a drop-in replacement for the OpenAI API. It runs **fully offline on a laptop** with local models (Ollama), on free cloud tiers (**Groq, Google Gemini, NVIDIA NIM**), or as a hybrid of the two, and it ships as one Docker image for free hosting.
 
@@ -359,6 +359,33 @@ experience built only from the other half of the dataset.
 - **Confidence.** The cross-family verifier raises held-out AUROC from 0.74 to 0.85. The learned logistic combiner did not
   beat the hand-set one on held-out Brier score, so the selection step kept the hand-set combiner.
 - **Headroom.** The oracle shows that T0 alone could answer 85 % of items correctly. `nr-auto` sends 52 % there.
+
+### Cloud profile (Groq, Gemini, NVIDIA free tiers)
+
+The same benchmark on the deployment ladder: T0 `gpt-oss-20b`, T1 `qwen3.8-27b`, T2 `gpt-oss-120b` (low effort),
+T3 `gpt-oss-120b` (high effort), verifier Gemini `3.5-flash-lite`. It used 766 live calls, all inside the free
+quotas. Full report: [`bench/results/latest-cloud.md`](bench/results/latest-cloud.md).
+
+| Config | Accuracy | Cost per correct | p50 latency | p95 latency |
+|---|---|---|---|---|
+| `fixed-T0` | 79.0 % | $0.000088 | 0.54 s | 1.4 s |
+| `fixed-T1` | 90.0 % | $0.000353 | 0.42 s | 1.4 s |
+| `fixed-T2` | 82.0 % | $0.001529 | 0.54 s | 1.5 s |
+| `fixed-max` | 93.0 % | $0.001096 | 2.25 s | 8.0 s |
+| **`nr-eco`** | 89.0 % | **$0.000238** | 0.55 s | 2.4 s |
+| **`nr-auto`** | 94.0 % | $0.000346 | 0.58 s | 3.1 s |
+| **`nr-quality`** | **98.0 %** | $0.000452 | 2.30 s | 6.6 s |
+
+- `nr-quality` has the highest accuracy of any configuration (98 %), at 59 % lower cost per correct answer than
+  `fixed-max`. `nr-auto` beats `fixed-max` by 1 point at 68 % lower cost per correct answer and 74 % lower median
+  latency. It also beats the best single model (`fixed-T1`) by 4 points at about the same cost per correct answer.
+- **Caveat: on this ladder, the medium model is the strongest single model.** `qwen3.8-27b` (T1) outscores
+  `gpt-oss-120b` at low effort (T2). Without the RAG slice, always using T1 scores 98.8 %, against 96.2 % for
+  `nr-auto`, and costs 28 % less. NeuroRoute's cloud gain comes from deciding when to retrieve and from the
+  `quality` preset, which matches T1 there. We did not measure an "always retrieve + T1" pipeline. Making T1 the
+  default start for non-trivial requests, or giving T2 a higher reasoning effort, are the obvious next tuning steps.
+- `nr-auto`'s median latency (0.58 s) is 40 ms above always using the small model and 160 ms above always using
+  the medium one: embedding and features run locally, and the verifier runs only when needed. The cloud verifier, `flash-lite`, is a weaker judge than the local `gemma4:12b` (AUROC 0.70 vs 0.85).
 
 ### What the first run taught us
 
