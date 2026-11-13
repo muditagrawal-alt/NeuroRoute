@@ -1,32 +1,32 @@
-# NeuroRoute website
+# NeuroRoute web app
 
-The product landing page: a scroll-told walkthrough of what NeuroRoute does, with the measured benchmark
-results. Vite + React 19 + TypeScript + Tailwind v4, animations from [React Bits](https://reactbits.dev)
-(Motion, GSAP ScrollTrigger and WebGL), smooth scrolling with Lenis.
+The website, sign-in and console in one static build. Vite + React 19 + TypeScript + Tailwind v4, React Router,
+Radix primitives, cmdk, Recharts, Sonner. Motion: [React Bits](https://reactbits.dev) components (GSAP SplitText
+and ScrollTrigger, Motion, a canvas dot grid), Motion scroll-linked transforms, Lenis smooth scrolling.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173, API calls proxied to a gateway on :8000
 npm run build        # type-check + static build in dist/
 npm run sync-data    # refresh src/data/bench.json from ../bench/results after a benchmark run
 ```
 
-## How it is served
+The gateway serves `dist/` (the Docker image builds it in a Node stage), with client-side routes falling back to
+`index.html`:
 
-The gateway serves `dist/` at `/` when it exists (the Docker image builds it in a Node stage), so one
-deployment gives you the landing page at `/`, the console at `/ui` and the API at `/v1`. To host the page on
-its own (any static host), set these at build time:
+| Path | What |
+|---|---|
+| `/`, `/platform`, `/benchmarks`, `/security`, `/developers` | Website (scroll-driven home page; the other pages load on demand) |
+| `/login`, `/signup` | Accounts (session cookie) |
+| `/app/...` | Console: overview, playground, traces, benchmarks, providers, API keys, settings |
 
-| Variable | Default | Used for |
-|---|---|---|
-| `VITE_CONSOLE_URL` | `/ui/` | "Open the console" buttons |
-| `VITE_API_DOCS_URL` | `/docs` | "API reference" links |
-| `VITE_GITHUB_URL` | (empty: hidden) | GitHub link and benchmark report links |
+Set `VITE_GITHUB_URL` at build time to show GitHub links.
 
-## Notes
+## Design rules
 
-- Every number on the page comes from `src/data/bench.json`, generated from the benchmark result files.
-- Product images are real console screenshots (`src/assets/console-*-{dark,light}.webp`), one per theme.
-- The page follows the system theme until the visitor picks one, and honours `prefers-reduced-motion`
-  (no smooth scrolling, no WebGL animation, content shown without transitions).
-- Components in `src/components/reactbits/` are copied unmodified from React Bits; see the README there.
+- Flat colour only: no gradients, glows or glass. One accent (orange). Structure comes from 1 px rules and type.
+- Docked navigation, underlined tabs, 6 px controls and 8 px panels; nothing pill-shaped.
+- Tier colours (T0 to T3) were checked for colour-blind separation in both themes with the data-viz palette validator.
+- Every number on the marketing pages comes from `src/data/bench.json`, generated from the benchmark result files.
+- Light and dark themes; reduced-motion support (no smooth scrolling or pinned scenes, content shown without transitions).
+- Components in `src/components/reactbits/` are copied unmodified from React Bits.

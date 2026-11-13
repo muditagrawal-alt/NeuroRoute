@@ -1,97 +1,137 @@
 import { ShareNetwork } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
-import { useScrollTo } from "../lib/smooth";
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router";
+import { TIER_VAR } from "../lib/format";
+
+export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 font-semibold tracking-tight ${className}`}>
-      <ShareNetwork weight="bold" className="size-5 text-accent" aria-hidden />
+    <span className={cx("inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight", className)}>
+      <span className="inline-flex size-6 items-center justify-center rounded-[5px] bg-accent text-accent-ink">
+        <ShareNetwork weight="bold" size={14} aria-hidden />
+      </span>
       NeuroRoute
     </span>
   );
 }
 
-type ButtonProps = {
-  href: string;
-  children: ReactNode;
-  variant?: "primary" | "ghost";
-  className?: string;
+const BTN = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50";
+const SIZES = { sm: "h-8 px-3", md: "h-10 px-4", lg: "h-12 px-6 text-[15px]" };
+const LOOKS = {
+  primary: "bg-accent text-accent-ink hover:bg-accent-hover",
+  secondary: "border border-line-strong bg-surface text-fg hover:bg-surface-2",
+  ghost: "text-muted hover:bg-surface-2 hover:text-fg",
+  danger: "border border-line-strong text-danger hover:bg-surface-2",
 };
+type Look = keyof typeof LOOKS;
+type Size = keyof typeof SIZES;
 
-/** Pill button. In-page anchors ("#results") scroll smoothly; everything else is a normal link. */
-export function Button({ href, children, variant = "primary", className = "" }: ButtonProps) {
-  const scrollTo = useScrollTo();
-  const base =
-    "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-medium " +
-    "transition-[background-color,color,border-color,transform] duration-200 active:scale-[0.98]";
-  const look =
-    variant === "primary"
-      ? "bg-accent text-accent-ink hover:bg-accent-strong"
-      : "border border-line bg-bg/60 text-fg backdrop-blur hover:bg-surface-2";
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Look; size?: Size }>(
+  function Button({ variant = "primary", size = "md", className, ...rest }, ref) {
+    return <button ref={ref} className={cx(BTN, SIZES[size], LOOKS[variant], className)} {...rest} />;
+  },
+);
+
+export function LinkButton({ to, children, variant = "primary", size = "md", className }: {
+  to: string; children: ReactNode; variant?: Look; size?: Size; className?: string;
+}) {
+  const cls = cx(BTN, SIZES[size], LOOKS[variant], className);
+  return to.startsWith("http") || to === "/docs" ? <a href={to} className={cls}>{children}</a> : <Link to={to} className={cls}>{children}</Link>;
+}
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return (
-    <a
-      href={href}
-      className={`${base} ${look} ${className}`}
-      onClick={(e) => {
-        if (href.startsWith("#")) {
-          e.preventDefault();
-          scrollTo(href);
-        }
-      }}
-    >
+    <input
+      ref={ref}
+      className={cx("h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent", className)}
+      {...rest}
+    />
+  );
+});
+
+export function Field({ label, htmlFor, hint, error, children }: { label: string; htmlFor: string; hint?: string; error?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>
       {children}
-    </a>
+      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : hint ? <p className="text-sm text-muted">{hint}</p> : null}
+    </div>
   );
 }
 
-/** A dark and a light screenshot of the same screen; CSS shows the one matching the theme. */
-export function ThemedImage({
-  dark,
-  light,
-  alt,
-  width,
-  height,
-  className = "",
-  eager = false,
-}: {
-  dark: string;
-  light: string;
-  alt: string;
-  width: number;
-  height: number;
-  className?: string;
-  eager?: boolean;
-}) {
-  const common = { width, height, alt, decoding: "async" as const, loading: eager ? ("eager" as const) : ("lazy" as const) };
+export function TierTag({ tier }: { tier?: string | null }) {
+  if (!tier) return <span className="text-muted">–</span>;
   return (
-    <>
-      <img src={dark} {...common} className={`hidden h-auto w-full dark:block ${className}`} />
-      <img src={light} {...common} className={`block h-auto w-full dark:hidden ${className}`} />
-    </>
+    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium">
+      <span className="size-2 rounded-[2px]" style={{ background: TIER_VAR[tier] ?? "var(--series-muted)" }} />
+      {tier}
+    </span>
   );
 }
 
-/** Fade-and-rise when the element scrolls into view. Static for reduced-motion visitors. */
-export function Reveal({
-  children,
-  delay = 0,
-  className = "",
-  y = 24,
-}: {
-  children: ReactNode;
-  delay?: number;
-  className?: string;
-  y?: number;
-}) {
+export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "ok" | "warn" | "danger" | "accent" }) {
+  const tones = { neutral: "border-line text-muted", ok: "border-ok/40 text-ok", warn: "border-warn/40 text-warn", danger: "border-danger/40 text-danger", accent: "border-accent/50 text-accent-text" };
+  return <span className={cx("inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-xs", tones[tone])}>{children}</span>;
+}
+
+export function Panel({ title, action, children, className = "", bodyClass = "p-5" }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
+  return (
+    <section className={cx("rounded-lg border border-line bg-surface", className)}>
+      {(title || action) && (
+        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-5">
+          <h2 className="text-sm font-medium">{title}</h2>
+          {action}
+        </header>
+      )}
+      <div className={bodyClass}>{children}</div>
+    </section>
+  );
+}
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <div className={cx("pulse rounded bg-surface-2", className)} />;
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="px-6 py-12 text-center">
+      <p className="text-sm font-medium">{title}</p>
+      {children && <div className="mx-auto mt-1 max-w-[46ch] text-sm text-muted">{children}</div>}
+    </div>
+  );
+}
+
+/** Underlined tabs (docked to their rule, never floating). */
+export function Tabs<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[]; label: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex gap-6 border-b border-line">
+      {items.map((it) => (
+        <button
+          key={it.id}
+          role="tab"
+          aria-selected={value === it.id}
+          onClick={() => onChange(it.id)}
+          className={cx("relative -mb-px h-10 whitespace-nowrap text-sm transition-colors", value === it.id ? "text-fg" : "text-muted hover:text-fg")}
+        >
+          {it.label}
+          {value === it.id && <motion.span layoutId={`tab-${label}`} className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Reveal({ children, delay = 0, className = "", y = 20 }: { children: ReactNode; delay?: number; className?: string; y?: number }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
       className={className}
       initial={reduce ? false : { opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.25 }}
-      transition={{ duration: 0.7, delay, ease: [0.16, 1, 0.3, 1] }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.6, delay, ease: [0.16, 1, 0.3, 1] }}
     >
       {children}
     </motion.div>
@@ -99,5 +139,5 @@ export function Reveal({
 }
 
 export function Container({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-7xl px-4 sm:px-6 ${className}`}>{children}</div>;
+  return <div className={cx("mx-auto w-full max-w-[1240px] px-5 sm:px-8", className)}>{children}</div>;
 }

@@ -16,6 +16,7 @@ const pick = (c) => ({
   p95: c.latency_ms.p95,
   riskCompliance: c.risk_compliance,
   escalationRate: c.escalation_rate,
+  callsPerRequest: c.llm_calls_per_request,
   tierMix: c.tier_mix,
 });
 

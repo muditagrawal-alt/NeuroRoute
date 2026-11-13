@@ -6,39 +6,57 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  Design tokens. One accent (signal lime), neutral zinc surfaces, one theme per page (light or dark,
-  following the system until the visitor picks one).
-  Radius rule: buttons and chips are full pills; panels and cards are 16px (rounded-2xl).
-  Z-index scale: nav 40, scroll progress 50. Nothing else is layered.
+  NeuroRoute design tokens. Flat colour only: no gradients, glows or translucent "glass".
+  One accent (signal orange). Structure comes from 1px rules, type scale and spacing.
+  Shape: 6px controls, 8px panels, nothing pill-shaped. Navigation is docked, never floating.
+  Layers: sticky bars 30, drawers/dialogs 50, toasts 60.
 */
 :root {
   color-scheme: light;
-  --bg: #fafafa;
+  --bg: #f7f7f5;
   --surface: #ffffff;
-  --surface-2: #f2f2f3;
-  --line: rgb(9 9 11 / 0.09);
-  --fg: #111214;
-  --muted: #5b5e66;
-  --accent: #4d7c0f;
-  --accent-strong: #3f6212;
-  --accent-ink: #ffffff;
-  --accent-soft: rgb(77 124 15 / 0.1);
-  --danger: #b42318;
+  --surface-2: #efefec;
+  --line: #dededa;
+  --line-strong: #bdbdb7;
+  --fg: #0e0e0d;
+  --muted: #5c5c57;
+  --accent: #e8551f;
+  --accent-hover: #d2480f;
+  --accent-ink: #0e0e0d;
+  --accent-text: #b13d0c;
+  --accent-soft: #fbe9e1;
+  --ok: #18794a;
+  --warn: #8f5200;
+  --danger: #bd2a1e;
+  --t0: #2a78d6;
+  --t1: #1baf7a;
+  --t2: #6250d6;
+  --t3: #eda100;
+  --series-muted: #8a8a84;
 }
 
 :root.dark {
   color-scheme: dark;
-  --bg: #0b0c0e;
-  --surface: #111316;
-  --surface-2: #181a1e;
-  --line: rgb(255 255 255 / 0.08);
-  --fg: #ececee;
-  --muted: #9b9ea6;
-  --accent: #c3f25c;
-  --accent-strong: #d4f78a;
-  --accent-ink: #0b0c0e;
-  --accent-soft: rgb(195 242 92 / 0.1);
-  --danger: #f97066;
+  --bg: #0b0b0a;
+  --surface: #131312;
+  --surface-2: #1c1c1a;
+  --line: #262624;
+  --line-strong: #3d3d39;
+  --fg: #ededea;
+  --muted: #a0a099;
+  --accent: #ff6b3d;
+  --accent-hover: #ff855e;
+  --accent-ink: #0b0b0a;
+  --accent-text: #ff8a63;
+  --accent-soft: #2a1710;
+  --ok: #45c486;
+  --warn: #e3a437;
+  --danger: #f2695c;
+  --t0: #3987e5;
+  --t1: #199e70;
+  --t2: #9085e9;
+  --t3: #c98500;
+  --series-muted: #77776f;
 }
 
 @theme inline {
@@ -48,43 +66,46 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
-  --color-accent-strong: var(--accent-strong);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
   --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
   --color-danger: var(--danger);
+  --color-t0: var(--t0);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-t3: var(--t3);
 }
 
-html {
-  background: var(--bg);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+html { background: var(--bg); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans); }
+::selection { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+/* Grid items default to min-width: auto, so one wide table or code block inside a panel stretches the whole
+   column (and the page) on small screens. Let them shrink; wide content scrolls inside its own container. */
+.grid > * { min-width: 0; }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-sans);
-}
+/* Answer text rendered from model output */
+.prose-nr p { margin: 0 0 0.75em; }
+.prose-nr ul, .prose-nr ol { margin: 0 0 0.75em; padding-left: 1.25em; }
+.prose-nr ul { list-style: disc; }
+.prose-nr ol { list-style: decimal; }
+.prose-nr code { font-family: var(--font-mono); font-size: 0.9em; background: var(--surface-2); padding: 0.1em 0.3em; border-radius: 4px; }
+.prose-nr pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 12px; overflow-x: auto; margin: 0 0 0.75em; }
+.prose-nr pre code { background: none; padding: 0; }
 
-::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
+@keyframes nr-dash { to { stroke-dashoffset: -16; } }
+.edge-live { stroke-dasharray: 4 4; animation: nr-dash 0.6s linear infinite; }
+@keyframes nr-pulse { 50% { opacity: 0.35; } }
+.pulse { animation: nr-pulse 1.1s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-  }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }

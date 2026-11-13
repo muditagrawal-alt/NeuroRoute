@@ -30,7 +30,7 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
   const scrollTo = useCallback((target: string) => {
     const el = document.querySelector(target);
     if (!el) return;
-    if (lenisRef.current) lenisRef.current.scrollTo(el as HTMLElement, { offset: -72 });
+    if (lenisRef.current) lenisRef.current.scrollTo(el as HTMLElement, { offset: -64 });
     else el.scrollIntoView();
   }, []);
 

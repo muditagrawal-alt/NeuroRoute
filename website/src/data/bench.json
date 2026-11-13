@@ -1,6 +1,6 @@
 {
   "local": {
-    "created": "2026-11-11T14:13:59.727962+00:00",
+    "created": "2026-11-13T08:50:33.170136+00:00",
     "items": 110,
     "slices": {
       "easy": 20,
@@ -17,7 +17,7 @@
       "V": "ollama/gemma4:12b",
       "J": "ollama/gemma4:12b"
     },
-    "liveCalls": 308,
+    "liveCalls": 82,
     "configs": {
       "fixed-T0": {
         "accuracy": 0.7,
@@ -27,6 +27,7 @@
         "p95": 14322.399999999998,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T0": 100
         }
@@ -39,6 +40,7 @@
         "p95": 15992.399999999998,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T1": 100
         }
@@ -51,6 +53,7 @@
         "p95": 44410.8,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T2": 100
         }
@@ -63,8 +66,39 @@
         "p95": 37655.05,
         "riskCompliance": 0.8,
         "escalationRate": 0,
+        "callsPerRequest": 2,
         "tierMix": {
           "T2": 100
+        }
+      },
+      "baseline-cascade": {
+        "accuracy": 0.92,
+        "costPerCorrect": 0.00032277,
+        "totalCost": 0.029695,
+        "p50": 10393.5,
+        "p95": 56717.69999999998,
+        "riskCompliance": 0,
+        "escalationRate": 0.29,
+        "callsPerRequest": 2.74,
+        "tierMix": {
+          "T0": 78,
+          "T1": 18,
+          "T2": 4
+        }
+      },
+      "baseline-knn-router": {
+        "accuracy": 0.78,
+        "costPerCorrect": 0.0003538,
+        "totalCost": 0.027596,
+        "p50": 1002,
+        "p95": 18655.05,
+        "riskCompliance": 0,
+        "escalationRate": 0,
+        "callsPerRequest": 1,
+        "tierMix": {
+          "T0": 53,
+          "T1": 36,
+          "T2": 11
         }
       },
       "nr-heuristic": {
@@ -72,9 +106,10 @@
         "costPerCorrect": 0.00046138,
         "totalCost": 0.041524,
         "p50": 1940.5,
-        "p95": 24916.349999999995,
+        "p95": 24916.399999999994,
         "riskCompliance": 1,
         "escalationRate": 0.04,
+        "callsPerRequest": 1.24,
         "tierMix": {
           "T0": 64,
           "T1": 16,
@@ -89,6 +124,7 @@
         "p95": 20439.1,
         "riskCompliance": 1,
         "escalationRate": 0,
+        "callsPerRequest": 1.29,
         "tierMix": {
           "T0": 53,
           "T1": 36,
@@ -103,6 +139,7 @@
         "p95": 17323.699999999997,
         "riskCompliance": 1,
         "escalationRate": 0.02,
+        "callsPerRequest": 1.09,
         "tierMix": {
           "T0": 65,
           "T1": 31,
@@ -114,9 +151,10 @@
         "costPerCorrect": 0.00037967,
         "totalCost": 0.034929,
         "p50": 1993.5,
-        "p95": 21635.999999999985,
+        "p95": 21636.049999999985,
         "riskCompliance": 1,
         "escalationRate": 0.03,
+        "callsPerRequest": 1.34,
         "tierMix": {
           "T0": 52,
           "T1": 35,
@@ -131,6 +169,7 @@
         "p95": 41412.54999999999,
         "riskCompliance": 1,
         "escalationRate": 0.07,
+        "callsPerRequest": 2.46,
         "tierMix": {
           "T0": 35,
           "T1": 33,
@@ -159,6 +198,14 @@
         "accuracy": 0.8875,
         "totalCost": 0.1540981
       },
+      "baseline-cascade": {
+        "accuracy": 0.9375,
+        "totalCost": 0.018930250000000003
+      },
+      "baseline-knn-router": {
+        "accuracy": 0.9125,
+        "totalCost": 0.02326409999999999
+      },
       "nr-heuristic": {
         "accuracy": 0.8875,
         "totalCost": 0.03953005
@@ -182,7 +229,7 @@
     }
   },
   "cloud": {
-    "created": "2026-11-11T16:10:38.748689+00:00",
+    "created": "2026-11-13T08:36:59.643440+00:00",
     "items": 110,
     "slices": {
       "easy": 20,
@@ -201,7 +248,7 @@
       "J": "gemini/gemini-3.5-flash-lite",
       "G": "nvidia/meta/llama-guard-4-12b"
     },
-    "liveCalls": 766,
+    "liveCalls": 16,
     "configs": {
       "fixed-T0": {
         "accuracy": 0.79,
@@ -211,6 +258,7 @@
         "p95": 1434.1499999999996,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T0": 100
         }
@@ -223,6 +271,7 @@
         "p95": 1378.85,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T1": 100
         }
@@ -235,30 +284,63 @@
         "p95": 1476.1499999999994,
         "riskCompliance": 0,
         "escalationRate": 0,
+        "callsPerRequest": 1,
         "tierMix": {
           "T2": 100
         }
       },
       "fixed-max": {
         "accuracy": 0.93,
-        "costPerCorrect": 0.00109568,
-        "totalCost": 0.101899,
-        "p50": 2254,
+        "costPerCorrect": 0.00109842,
+        "totalCost": 0.102153,
+        "p50": 2283,
         "p95": 7964.7,
         "riskCompliance": 0.8,
         "escalationRate": 0,
+        "callsPerRequest": 2,
         "tierMix": {
           "T2": 100
         }
       },
+      "baseline-cascade": {
+        "accuracy": 0.88,
+        "costPerCorrect": 0.00026782,
+        "totalCost": 0.023568,
+        "p50": 2230.5,
+        "p95": 6910.5999999999985,
+        "riskCompliance": 0,
+        "escalationRate": 0.21,
+        "callsPerRequest": 2.44,
+        "tierMix": {
+          "T0": 80,
+          "T1": 19,
+          "T2": 1
+        }
+      },
+      "baseline-knn-router": {
+        "accuracy": 0.87,
+        "costPerCorrect": 0.00024879,
+        "totalCost": 0.021645,
+        "p50": 557.5,
+        "p95": 1422.7499999999995,
+        "riskCompliance": 0,
+        "escalationRate": 0,
+        "callsPerRequest": 1,
+        "tierMix": {
+          "T0": 72,
+          "T1": 25,
+          "T2": 3
+        }
+      },
       "nr-heuristic": {
         "accuracy": 0.91,
-        "costPerCorrect": 0.00049956,
-        "totalCost": 0.04546,
-        "p50": 622.5,
-        "p95": 2981.1499999999996,
+        "costPerCorrect": 0.00051534,
+        "totalCost": 0.046896,
+        "p50": 824.5,
+        "p95": 6533.799999999999,
         "riskCompliance": 1,
         "escalationRate": 0.01,
+        "callsPerRequest": 1.5,
         "tierMix": {
           "T0": 67,
           "T1": 13,
@@ -268,12 +350,13 @@
       },
       "nr-no-escalation": {
         "accuracy": 0.94,
-        "costPerCorrect": 0.0002516,
-        "totalCost": 0.02365,
-        "p50": 581,
-        "p95": 2797.7999999999993,
+        "costPerCorrect": 0.00029326,
+        "totalCost": 0.027566,
+        "p50": 1119.5,
+        "p95": 3894.3999999999996,
         "riskCompliance": 1,
         "escalationRate": 0,
+        "callsPerRequest": 1.97,
         "tierMix": {
           "T0": 69,
           "T1": 28,
@@ -288,6 +371,7 @@
         "p95": 2402.2,
         "riskCompliance": 1,
         "escalationRate": 0.02,
+        "callsPerRequest": 1.08,
         "tierMix": {
           "T0": 80,
           "T1": 17,
@@ -295,28 +379,30 @@
         }
       },
       "nr-auto": {
-        "accuracy": 0.94,
-        "costPerCorrect": 0.00034622,
-        "totalCost": 0.032545,
-        "p50": 581,
-        "p95": 3078.3999999999987,
+        "accuracy": 0.96,
+        "costPerCorrect": 0.00035444,
+        "totalCost": 0.034026,
+        "p50": 1119.5,
+        "p95": 4705.249999999995,
         "riskCompliance": 1,
         "escalationRate": 0.02,
+        "callsPerRequest": 2.03,
         "tierMix": {
-          "T0": 69,
-          "T1": 26,
+          "T0": 68,
+          "T1": 28,
           "T3": 1,
-          "T2": 4
+          "T2": 3
         }
       },
       "nr-quality": {
         "accuracy": 0.98,
-        "costPerCorrect": 0.00045231,
-        "totalCost": 0.044326,
-        "p50": 2304.5,
-        "p95": 6586.249999999996,
+        "costPerCorrect": 0.00045353,
+        "totalCost": 0.044446,
+        "p50": 2309.5,
+        "p95": 7734.25,
         "riskCompliance": 1,
         "escalationRate": 0.03,
+        "callsPerRequest": 2.96,
         "tierMix": {
           "T0": 51,
           "T1": 40,
@@ -344,27 +430,35 @@
       },
       "fixed-max": {
         "accuracy": 0.975,
-        "totalCost": 0.07488089999999997
+        "totalCost": 0.07507039999999998
+      },
+      "baseline-cascade": {
+        "accuracy": 0.9875,
+        "totalCost": 0.020063200000000003
+      },
+      "baseline-knn-router": {
+        "accuracy": 0.9625,
+        "totalCost": 0.0163811
       },
       "nr-heuristic": {
         "accuracy": 0.9375,
-        "totalCost": 0.043433250000000014
+        "totalCost": 0.04449445
       },
       "nr-no-escalation": {
         "accuracy": 0.9625,
-        "totalCost": 0.02045395
+        "totalCost": 0.02404345
       },
       "nr-eco": {
         "accuracy": 0.9125,
         "totalCost": 0.01881285
       },
       "nr-auto": {
-        "accuracy": 0.9625,
-        "totalCost": 0.02934835
+        "accuracy": 0.9875,
+        "totalCost": 0.03050324999999999
       },
       "nr-quality": {
         "accuracy": 0.9875,
-        "totalCost": 0.03960605
+        "totalCost": 0.03972584999999999
       }
     }
   }

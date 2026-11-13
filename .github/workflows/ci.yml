@@ -44,7 +44,8 @@ jobs:
           docker run -d --name nr -p 7860:7860 -e NR_ENV=development neuroroute:ci
           for i in $(seq 1 60); do curl -fs localhost:7860/healthz && break; sleep 2; done
           curl -fs localhost:7860/healthz
+          curl -fs localhost:7860/ | grep -q "the inference gateway that checks its answers"
+          curl -fs localhost:7860/app/traces | grep -q "<div id=\"root\">"   # client-side route served
           curl -fs localhost:7860/auth/session | grep -q '"user":null'
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:7860/v1/nope)" = 404
-          curl -fs localhost:7860/ | grep -q "every request gets its own pathway"
           docker logs nr | tail -20
