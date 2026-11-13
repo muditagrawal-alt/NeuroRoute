@@ -48,3 +48,22 @@ def test_value_of_computation():
     assert value_of_computation(0.3, 0.9, 0.2, 0.2) > 0          # big expected gain, cheap → escalate
     assert value_of_computation(0.7, 0.8, 1.0, 0.5) < 0          # small gain, expensive → stop
     assert value_of_computation(0.7, 0.8, 1.0, 0.0) > 0          # high-risk (λ=0): cost doesn't matter
+
+
+def test_models_without_token_probabilities_are_verified_sooner():
+    import numpy as np
+
+    from app.routing.estimator import Estimate
+    from app.routing.features import Features
+    from app.routing.planner import build_plan
+    from app.routing.policy import RouteOptions
+    from app.routing.risk import RiskAssessment
+
+    f = Features(text="q", prompt_tokens=5, n_turns=1, has_image=False, has_code=False, math_score=0.0,
+                 reasoning_hits=0, simple_hits=0, multi_step=False, needs_fresh=False, doc_similarity=0.0,
+                 embedding=np.zeros(4))
+    est = Estimate(0.1, "T0", {"T0": 0.9, "T1": 0.95, "T2": 0.97, "T3": 0.99}, "memory", [])
+    kw = dict(rag_threshold=0.7, web_enabled=False, default_threshold=0.75, default_max_escalations=2,
+              max_llm_calls=8)
+    assert not build_plan(f, est, RiskAssessment(), "auto", RouteOptions(), **kw, logprob_tiers={"T0"}).verify
+    assert build_plan(f, est, RiskAssessment(), "auto", RouteOptions(), **kw, logprob_tiers=set()).verify

@@ -1,4 +1,4 @@
-# NeuroRoute benchmark — 2026-11-11 14:13 UTC
+# NeuroRoute benchmark — 2026-11-13 08:50 UTC
 
 110 items {'easy': 20, 'mmlu': 20, 'gsm8k': 25, 'arc': 15, 'rag': 20, 'risk': 10} · profile `models.local.yaml` · embedder `ollama/nomic-embed-text`  
 Tier models: T0=`ollama/qwen3.5:2b`, T1=`ollama/qwen2.5:7b-instruct`, T2=`ollama/qwen3.5:9b`, V=`ollama/gemma4:12b`, J=`ollama/gemma4:12b`  
@@ -21,6 +21,8 @@ NeuroRoute rows are 2-fold cross-validated: each item is routed with memory and 
 | `fixed-T1` | 79.0% | 0.000216 | 0.01706 | 960 | 15992 | 1.00 | 0% | 0% | 0% | T1:100 |
 | `fixed-T2` | 84.0% | 0.001577 | 0.13244 | 11162 | 44411 | 1.00 | 0% | 0% | 0% | T2:100 |
 | `fixed-max` | 91.0% | 0.001963 | 0.17860 | 19848 | 37655 | 2.00 | 0% | 0% | 80% | T2:100 |
+| `baseline-cascade` | 92.0% | 0.000323 | 0.02969 | 10394 | 56718 | 2.74 | 29% | 0% | 0% | T0:78, T1:18, T2:4 |
+| `baseline-knn-router` | 78.0% | 0.000354 | 0.02760 | 1002 | 18655 | 1.00 | 0% | 0% | 0% | T0:53, T1:36, T2:11 |
 | `nr-heuristic` | 90.0% | 0.000461 | 0.04152 | 1940 | 24916 | 1.24 | 4% | 0% | 100% | T0:64, T1:16, T2:20 |
 | `nr-no-escalation` | 92.0% | 0.000304 | 0.02798 | 1994 | 20439 | 1.29 | 0% | 0% | 100% | T0:53, T1:36, T2:11 |
 | `nr-eco` | 90.0% | 0.000227 | 0.02047 | 1522 | 17324 | 1.09 | 2% | 1% | 100% | T0:65, T1:31, T2:4 |
@@ -36,6 +38,8 @@ NeuroRoute rows are 2-fold cross-validated: each item is routed with memory and 
 | `fixed-T1` | 93% | 100% | 84% | 90% | 30% |
 | `fixed-T2` | 100% | 100% | 88% | 90% | 45% |
 | `fixed-max` | 100% | 100% | 88% | 70% | 100% |
+| `baseline-cascade` | 100% | 100% | 88% | 90% | 85% |
+| `baseline-knn-router` | 93% | 95% | 88% | 90% | 25% |
 | `nr-heuristic` | 93% | 95% | 88% | 80% | 95% |
 | `nr-no-escalation` | 93% | 95% | 88% | 90% | 95% |
 | `nr-eco` | 87% | 95% | 92% | 80% | 95% |

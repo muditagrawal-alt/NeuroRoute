@@ -73,7 +73,9 @@ def max_tier(a: str, b: str | None) -> str:
 def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, opts: RouteOptions,
                *, rag_threshold: float, web_enabled: bool, default_threshold: float,
                default_max_escalations: int, max_llm_calls: int, tool_use: bool = False,
-               structured: bool = False) -> ExecutionPlan:
+               structured: bool = False, logprob_tiers: set[str] | None = None) -> ExecutionPlan:
+    """`logprob_tiers`: tiers whose model returns token probabilities (None = all). Where it doesn't, the
+    only evidence about an unverified answer is the prior, so borderline requests are verified sooner."""
     cfg = PRESETS[preset]
     why: list[str] = [f"complexity {est.complexity:.2f} ({est.source}): " + "; ".join(est.reasons)]
     threshold = opts.quality_floor if opts.quality_floor is not None else (
@@ -120,9 +122,11 @@ def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, op
         verify = risk.force_verify
     else:
         p = est.p_correct.get(tier, 0.8)
-        verify = risk.force_verify or p < threshold + 0.1
+        blind = logprob_tiers is not None and tier not in logprob_tiers
+        verify = risk.force_verify or p < threshold + (0.2 if blind else 0.1)
         if verify and not risk.force_verify:
-            why.append(f"borderline (P(correct@{tier})={p:.2f}) → verify")
+            why.append(f"borderline (P(correct@{tier})={p:.2f}"
+                       + (", no token probabilities from this model" if blind else "") + ") → verify")
     if risk.force_verify:
         why.append(f"risk '{risk.level}' → mandatory verification")
 

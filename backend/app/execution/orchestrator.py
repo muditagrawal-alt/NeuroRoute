@@ -211,6 +211,8 @@ class Orchestrator:
             default_max_escalations=self.settings.nr_max_escalations,
             max_llm_calls=self.settings.nr_max_llm_calls,
             tool_use=bool(passthrough.get("tools")), structured=bool(passthrough.get("response_format")),
+            logprob_tiers={t for t in self.registry.tiers
+                           if (c := self.registry.candidates(t)) and self.registry.providers[c[0].provider].logprobs},
         )
         if plan.tier != "V":
             resolved = self._resolve_tier(plan.tier)

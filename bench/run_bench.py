@@ -306,23 +306,34 @@ class Bench:
         return models, report, full
 
     async def neuroroute(self, mem: ExperienceMemory, cal_models: dict) -> dict[str, list]:
+        # (estimator, preset, request options, enforce NeuroRoute's risk policy)
         configs = {
-            "nr-heuristic": (lambda: HeuristicEstimator(), "neuroroute/auto", {}),
-            "nr-no-escalation": (lambda: MemoryEstimator(mem), "neuroroute/auto", {"max_escalations": 0}),
-            "nr-eco": (lambda: MemoryEstimator(mem), "neuroroute/eco", {}),
-            "nr-auto": (lambda: MemoryEstimator(mem), "neuroroute/auto", {}),
-            "nr-quality": (lambda: MemoryEstimator(mem), "neuroroute/quality", {}),
+            # Competitor-style baselines on the same models and cached outputs:
+            # a FrugalGPT-style cascade (always start small, judge every answer, move up while the score is
+            # low; no tools) and a pre-generation kNN router as in RouterBench / LLMRouter (pick the tier
+            # from similar past prompts, never look at the answer; no tools).
+            "baseline-cascade": (lambda: HeuristicEstimator(), "neuroroute/quality",
+                                 {"force_tier": "T0", "verify": True, "context": [], "arith_check": False,
+                                  "max_escalations": 3}, False),
+            "baseline-knn-router": (lambda: MemoryEstimator(mem), "neuroroute/auto",
+                                    {"verify": False, "context": [], "arith_check": False, "max_escalations": 0},
+                                    False),
+            "nr-heuristic": (lambda: HeuristicEstimator(), "neuroroute/auto", {}, True),
+            "nr-no-escalation": (lambda: MemoryEstimator(mem), "neuroroute/auto", {"max_escalations": 0}, True),
+            "nr-eco": (lambda: MemoryEstimator(mem), "neuroroute/eco", {}, True),
+            "nr-auto": (lambda: MemoryEstimator(mem), "neuroroute/auto", {}, True),
+            "nr-quality": (lambda: MemoryEstimator(mem), "neuroroute/quality", {}, True),
         }
         out: dict[str, list] = {name: [] for name in configs}
         for fold in (0, 1):
             test = [it for it in self.items if it["fold"] == fold]
-            for name, (make_est, model, extra) in configs.items():
+            for name, (make_est, model, extra, policy) in configs.items():
                 est = make_est()
                 if isinstance(est, MemoryEstimator):
                     est.exclude_keys = {it["id"] for it in test}
                 out[name] += await self.run_config(f"{name} (fold {fold})", test,
                                                    lambda it, e=extra: RouteOptions(cache=False, **e),
-                                                   model, est, cal_models[fold])
+                                                   model, est, cal_models[fold], policy=policy)
         return out
 
     # ---- reporting -------------------------------------------------------------------------
