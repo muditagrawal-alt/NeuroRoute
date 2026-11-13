@@ -34,13 +34,20 @@ async def chat_completions(body: ChatRequest, request: Request, background: Back
     model = body.model
     if getattr(request.state, "demo", False):
         _apply_demo_limits(request, services, body)
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and principal.user is not None and not principal.is_admin:
+        wait = services.user_limiter.check(f"user:{principal.user.id}")
+        if wait is not None:
+            raise HTTPException(429, "account rate limit reached; try again shortly",
+                                headers={"Retry-After": str(int(wait) + 1)})
     if model.startswith("neuroroute/tier/"):
         opts.force_tier = model.rsplit("/", 1)[-1]
         model = "neuroroute/auto"
     try:
         result = await services.orchestrator.run(
             body.messages, model=model, opts=opts, temperature=body.temperature,
-            max_tokens=body.max_tokens or body.max_completion_tokens, passthrough=body.passthrough())
+            max_tokens=body.max_tokens or body.max_completion_tokens, passthrough=body.passthrough(),
+            owner=api_key_id)
     except AllProvidersFailed as e:
         raise HTTPException(503, {"message": "all providers for this tier are unavailable or rate-limited",
                                   "tier": e.tier, "attempts": e.attempts}) from e
@@ -93,7 +100,7 @@ async def _persist(services, trace, api_key_id):
         await repo.save_trace(services.sessionmaker, trace, api_key_id)
     except Exception:
         log.exception("failed to persist trace %s", trace.id)
-    services.events.publish({"type": "trace", "trace": trace.summary(),
+    services.events.publish({"type": "trace", "trace": trace.summary(), "owner": api_key_id,
                              "prompt_preview": trace.prompt_preview})
 
 

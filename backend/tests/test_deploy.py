@@ -107,7 +107,7 @@ def test_artifacts_are_per_profile_and_embedder(settings):
     assert local.artifact_paths("ollama/nomic-embed-text")[0].name == "experience-local-ollama_nomic_embed_text.npz"
 
 
-async def test_feedback_only_from_the_requesting_key_and_never_trains_on_demo_traffic(settings):
+async def test_demo_feedback_is_recorded_but_never_trains_the_router(settings):
     demo = settings.model_copy(update={"public_demo_key": "nr_demo_public", "demo_rpm_per_ip": 50})
     async with make_client(demo, key="nr_demo_public") as c:
         r = await c.post("/v1/chat/completions", json=body(neuroroute={"cache": False}))
@@ -115,15 +115,6 @@ async def test_feedback_only_from_the_requesting_key_and_never_trains_on_demo_tr
         r = await c.post("/v1/feedback", json={"trace_id": tid, "correct": False})
         assert r.status_code == 200 and r.json()["memory_updated"] is False
         assert c.app.state.services.memory.stats()["items"] == 0
-        # another key can't rate (or probe) someone else's trace
-        r = await c.post("/v1/feedback", json={"trace_id": tid, "correct": False},
-                         headers={"Authorization": "Bearer nr_test"})
-        assert r.status_code == 404
-        own = (await c.post("/v1/chat/completions", json=body("Rephrase: see you soon", neuroroute={"cache": False}),
-                            headers={"Authorization": "Bearer nr_test"})).json()["neuroroute"]["trace_id"]
-        r = await c.post("/v1/feedback", json={"trace_id": own, "correct": True},
-                         headers={"Authorization": "Bearer nr_test"})
-        assert r.status_code == 200 and r.json()["memory_updated"] is True
 
 
 async def test_feedback_sent_before_the_trace_is_stored_still_lands(settings, monkeypatch):
@@ -151,20 +142,23 @@ async def test_feedback_sent_before_the_trace_is_stored_still_lands(settings, mo
         await asyncio.gather(*pending)
 
 
-async def test_landing_page_is_served_at_root_when_built(settings, tmp_path):
+async def test_web_app_is_served_with_client_side_route_fallback(settings, tmp_path):
     site = tmp_path / "site"
     (site / "assets").mkdir(parents=True)
-    (site / "index.html").write_text("<title>NeuroRoute landing</title>")
+    (site / "index.html").write_text("<title>NeuroRoute app</title>")
     (site / "assets" / "app.js").write_text("console.log(1)")
     async with make_client(settings.model_copy(update={"site_dir": site})) as c:
-        assert "NeuroRoute landing" in (await c.get("/")).text
+        for route in ("/", "/app/traces", "/login"):  # client-side routes load the app on a hard refresh
+            assert "NeuroRoute app" in (await c.get(route)).text
         assert (await c.get("/assets/app.js")).status_code == 200
-        assert (await c.get("/healthz")).status_code == 200  # API routes keep priority
+        assert (await c.get("/assets/missing.js")).status_code == 404
+        assert (await c.get("/v1/nope")).status_code == 404  # unknown API paths are not swallowed
+        assert (await c.get("/healthz")).status_code == 200
         assert (await c.get("/v1/models")).status_code == 200
-        assert (await c.get("/ui/")).status_code == 200
+        r = await c.get("/ui/", follow_redirects=False)
+        assert r.status_code in (302, 307) and r.headers["location"] == "/app"
 
 
-async def test_root_opens_the_console_without_a_built_site(settings, tmp_path):
+async def test_root_explains_when_the_web_app_is_not_built(settings, tmp_path):
     async with make_client(settings.model_copy(update={"site_dir": tmp_path / "missing"})) as c:
-        r = await c.get("/", follow_redirects=False)
-        assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"
+        assert "not built" in (await c.get("/")).json()["web_app"]

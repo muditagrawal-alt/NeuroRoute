@@ -46,6 +46,7 @@ class Trace:
     shield_flags: list[str] = field(default_factory=list)
     cache: dict | None = None  # {"kind": "exact"|"semantic", "similarity": float, "source_trace": id}
     client_ref: str | None = None
+    owner: int | None = None  # api key id the request ran under; live events are only sent to its owner
 
     @property
     def llm_calls(self) -> int:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from app.cache.semantic_cache import AnswerCache
 from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY, Settings
-from app.core.ratelimit import DemoLimiter
+from app.core.ratelimit import DemoLimiter, KeyedLimiter
 from app.db.session import make_engine, make_sessionmaker
 from app.execution.confidence import ConfidenceModel
 from app.execution.orchestrator import Orchestrator
@@ -37,6 +37,8 @@ class Services:
     memory: ExperienceMemory | None = None
     cache: AnswerCache | None = None
     demo_limiter: DemoLimiter | None = None
+    user_limiter: KeyedLimiter | None = None  # per-account request limits
+    auth_limiter: KeyedLimiter | None = None  # sign-in / sign-up attempts per IP
 
 
 def build_services(settings: Settings, caller: Caller | None = None, embedder=None) -> Services:
@@ -73,7 +75,9 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
         if settings.admin_token == DEFAULT_ADMIN_TOKEN:
             log.warning("production: ADMIN_TOKEN is not set, so admin endpoints are disabled")
     return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
-                    engine, make_sessionmaker(engine), memory, cache, demo)
+                    engine, make_sessionmaker(engine), memory, cache, demo,
+                    KeyedLimiter(settings.user_rpm, settings.user_daily_cap),
+                    KeyedLimiter(10, window_s=300))
 
 
 async def attach_memory_persistence(services: Services) -> int:

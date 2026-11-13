@@ -30,9 +30,26 @@ def make_engine(url: str) -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True, connect_args=connect_args)
 
 
+# Columns added after the first release. create_all() never alters an existing table, so databases created
+# by an older version get these added on startup (both SQLite and Postgres accept this form).
+_ADDED_COLUMNS = {"api_keys": {"user_id": "INTEGER", "last_used_at": "TIMESTAMP"}}
+
+
+def _add_missing_columns(conn) -> None:
+    from sqlalchemy import inspect, text
+
+    insp = inspect(conn)
+    for table, cols in _ADDED_COLUMNS.items():
+        have = {c["name"] for c in insp.get_columns(table)}
+        for name, ddl in cols.items():
+            if name not in have:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_add_missing_columns)
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker:

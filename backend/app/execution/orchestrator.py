@@ -107,7 +107,8 @@ class Orchestrator:
             return None
 
         def publish(kind: str, payload: dict) -> None:
-            self.events.publish({"type": kind, "trace_id": trace.id, "client_ref": trace.client_ref, **payload})
+            self.events.publish({"type": kind, "trace_id": trace.id, "client_ref": trace.client_ref,
+                                 "owner": trace.owner, **payload})
 
         return publish
 
@@ -165,13 +166,14 @@ class Orchestrator:
 
     async def run(self, messages: list[Message], model: str = "neuroroute/auto",
                   opts: RouteOptions | None = None, temperature: float | None = None,
-                  max_tokens: int | None = None, passthrough: dict | None = None) -> RunResult:
+                  max_tokens: int | None = None, passthrough: dict | None = None,
+                  owner: int | None = None) -> RunResult:
         """`passthrough`: OpenAI generation parameters forwarded to the answering model (tools,
         tool_choice, response_format, stop, top_p, seed)."""
         opts = opts or RouteOptions()
         start = time.perf_counter()
         preset = preset_for(model)
-        trace = Trace(preset=preset, client_ref=opts.client_ref)
+        trace = Trace(preset=preset, client_ref=opts.client_ref, owner=owner)
         trace._listener = self._listener(trace)
 
         passthrough = passthrough or {}

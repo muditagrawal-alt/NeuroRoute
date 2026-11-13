@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.schemas import CreateKeyRequest, FeedbackRequest
-from app.core.auth import DEMO_KEY_ID, AdminDep, ApiKeyDep, hash_key, new_key
+from app.core.auth import DEMO_KEY_ID, AdminDep, ApiKeyDep, hash_key, new_key, trace_scope
 from app.core.config import REPO_DIR
 from app.db import repo
 from app.db.models import ApiKey
@@ -57,13 +57,18 @@ async def bench_latest(request: Request, profile: str | None = None, _: int | No
 
 
 @router.get("/v1/traces")
-async def traces(request: Request, limit: int = 50, offset: int = 0, _: int | None = ApiKeyDep):
-    return {"data": await repo.list_traces(request.app.state.services.sessionmaker, min(limit, 200), offset)}
+async def traces(request: Request, limit: int = 50, offset: int = 0, tier: str | None = None,
+                 terminated: str | None = None, risk: str | None = None, q: str | None = None,
+                 _: int | None = ApiKeyDep):
+    rows, total = await repo.list_traces(
+        request.app.state.services.sessionmaker, max(1, min(limit, 200)), max(0, offset),
+        await trace_scope(request), tier, terminated, risk, (q or "").strip()[:100] or None)
+    return {"data": rows, "total": total}
 
 
 @router.get("/v1/traces/{trace_id}")
 async def trace_detail(trace_id: str, request: Request, _: int | None = ApiKeyDep):
-    row = await repo.get_trace(request.app.state.services.sessionmaker, trace_id)
+    row = await repo.get_trace(request.app.state.services.sessionmaker, trace_id, await trace_scope(request))
     if row is None:
         raise HTTPException(404, "trace not found")
     return row
@@ -71,12 +76,18 @@ async def trace_detail(trace_id: str, request: Request, _: int | None = ApiKeyDe
 
 @router.get("/v1/stats/summary")
 async def stats_summary(request: Request, window: str = "24h", _: int | None = ApiKeyDep):
-    return await repo.summary(request.app.state.services.sessionmaker, window)
+    return await repo.summary(request.app.state.services.sessionmaker, window, await trace_scope(request))
+
+
+@router.get("/v1/stats/timeseries")
+async def stats_timeseries(request: Request, window: str = "24h", _: int | None = ApiKeyDep):
+    return await repo.timeseries(request.app.state.services.sessionmaker, window, await trace_scope(request))
 
 
 @router.get("/v1/stats/stream")
 async def stats_stream(request: Request, _: int | None = ApiKeyDep):
     bus = request.app.state.services.events
+    scope = await trace_scope(request)  # callers only receive events for requests they own
     queue = bus.subscribe()
 
     async def gen():
@@ -85,7 +96,8 @@ async def stats_stream(request: Request, _: int | None = ApiKeyDep):
             while not await request.is_disconnected():
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15)
-                    yield f"data: {json.dumps(event)}\n\n"
+                    if scope is None or event.get("owner") in scope:
+                        yield f"data: {json.dumps(event)}\n\n"
                 except TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
@@ -97,14 +109,15 @@ async def stats_stream(request: Request, _: int | None = ApiKeyDep):
 @router.post("/v1/feedback")
 async def feedback(body: FeedbackRequest, request: Request, api_key_id: int | None = ApiKeyDep):
     services = request.app.state.services
-    ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, api_key_id)
+    scope = await trace_scope(request)
+    ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, scope)
     # Traces are stored by a background task after the response is sent, so feedback sent straight away can
     # arrive first. If this process just served the trace, give the write a moment.
     for _ in range(20):
         if ok or body.trace_id not in services.orchestrator._recent:
             break
         await asyncio.sleep(0.05)
-        ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, api_key_id)
+        ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, scope)
     if not ok:
         raise HTTPException(404, "trace not found")
     # Anonymous public-demo feedback is recorded but never trains the shared router: otherwise anyone could

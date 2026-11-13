@@ -34,26 +34,51 @@ async def save_trace(sessionmaker, trace: Trace, api_key_id: int | None) -> None
         await s.commit()
 
 
+def iso_utc(dt: datetime | None) -> str | None:
+    """ISO timestamp that always carries its UTC offset. SQLite returns naive datetimes; without the
+    offset a browser reads them as local time and shows every request hours off."""
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).isoformat()
+
+
 def row_to_dict(row: TraceRow, steps: list[StepRow] | None = None) -> dict:
     d = {c.name: getattr(row, c.name) for c in TraceRow.__table__.columns}
-    d["created_at"] = row.created_at.isoformat()
+    d["created_at"] = iso_utc(row.created_at)
     if steps is not None:
         d["steps"] = [{c.name: getattr(st, c.name) for c in StepRow.__table__.columns
                        if c.name not in ("id", "trace_id")} for st in steps]
     return d
 
 
-async def list_traces(sessionmaker, limit: int = 50, offset: int = 0) -> list[dict]:
+def _owned(scope: set[int] | None):
+    """SQL filter for "traces the caller may see" (scope None = all)."""
+    return [] if scope is None else [TraceRow.api_key_id.in_(scope or {-999_999})]
+
+
+async def list_traces(sessionmaker, limit: int = 50, offset: int = 0, scope: set[int] | None = None,
+                      tier: str | None = None, terminated: str | None = None, risk: str | None = None,
+                      q: str | None = None) -> tuple[list[dict], int]:
+    conds = _owned(scope)
+    if tier:
+        conds.append(TraceRow.final_tier == tier)
+    if terminated:
+        conds.append(TraceRow.terminated == terminated)
+    if risk:
+        conds.append(TraceRow.risk_level == risk)
+    if q:
+        conds.append(TraceRow.prompt_preview.ilike(f"%{q}%"))
     async with sessionmaker() as s:
-        rows = (await s.execute(select(TraceRow).order_by(TraceRow.created_at.desc())
+        total = (await s.execute(select(func.count(TraceRow.id)).where(*conds))).scalar_one()
+        rows = (await s.execute(select(TraceRow).where(*conds).order_by(TraceRow.created_at.desc())
                                 .limit(limit).offset(offset))).scalars().all()
-    return [row_to_dict(r) for r in rows]
+    return [row_to_dict(r) for r in rows], total
 
 
-async def get_trace(sessionmaker, trace_id: str) -> dict | None:
+async def get_trace(sessionmaker, trace_id: str, scope: set[int] | None = None) -> dict | None:
     async with sessionmaker() as s:
         row = await s.get(TraceRow, trace_id)
-        if row is None:
+        if row is None or (scope is not None and row.api_key_id not in scope):
             return None
         steps = (await s.execute(select(StepRow).where(StepRow.trace_id == trace_id)
                                  .order_by(StepRow.seq))).scalars().all()
@@ -61,29 +86,30 @@ async def get_trace(sessionmaker, trace_id: str) -> dict | None:
 
 
 async def set_feedback(sessionmaker, trace_id: str, rating: int | None, correct: bool | None,
-                       api_key_id: int | None) -> bool:
-    """Only the API key that made the request may rate it (returns False otherwise, like a missing trace)."""
+                       scope: set[int] | None) -> bool:
+    """Only the owner of a request may rate it (returns False otherwise, like a missing trace)."""
     async with sessionmaker() as s:
         row = await s.get(TraceRow, trace_id)
-        if row is None or row.api_key_id != api_key_id:
+        if row is None or (scope is not None and row.api_key_id not in scope):
             return False
         row.feedback_rating, row.feedback_correct = rating, correct
         await s.commit()
     return True
 
 
-async def summary(sessionmaker, window: str = "24h") -> dict:
+async def summary(sessionmaker, window: str = "24h", scope: set[int] | None = None) -> dict:
     since = datetime.now(UTC) - WINDOWS.get(window, WINDOWS["24h"])
+    conds = [TraceRow.created_at >= since, *_owned(scope)]
     async with sessionmaker() as s:
-        base = select(TraceRow).where(TraceRow.created_at >= since)
+        base = select(TraceRow).where(*conds)
         totals = (await s.execute(select(
             func.count(TraceRow.id), func.coalesce(func.sum(TraceRow.shadow_cost_usd), 0),
             func.coalesce(func.sum(TraceRow.baseline_cost_usd), 0), func.avg(TraceRow.confidence),
             func.avg(TraceRow.llm_calls),
-        ).where(TraceRow.created_at >= since))).one()
-        tiers = (await s.execute(select(TraceRow.final_tier, func.count()).where(TraceRow.created_at >= since)
+        ).where(*conds))).one()
+        tiers = (await s.execute(select(TraceRow.final_tier, func.count()).where(*conds)
                                  .group_by(TraceRow.final_tier))).all()
-        risk = (await s.execute(select(TraceRow.risk_level, func.count()).where(TraceRow.created_at >= since)
+        risk = (await s.execute(select(TraceRow.risk_level, func.count()).where(*conds)
                                 .group_by(TraceRow.risk_level))).all()
         rows = (await s.execute(base.with_only_columns(TraceRow.latency_ms, TraceRow.escalations,
                                                        TraceRow.feedback_correct))).all()
@@ -111,6 +137,40 @@ async def summary(sessionmaker, window: str = "24h") -> dict:
         "tier_mix": {t: c for t, c in tiers},
         "risk_mix": {r: c for r, c in risk},
     }
+
+
+BUCKETS = {"1h": (12, timedelta(minutes=5)), "24h": (24, timedelta(hours=1)), "7d": (28, timedelta(hours=6)),
+           "30d": (30, timedelta(days=1))}
+
+
+async def timeseries(sessionmaker, window: str = "24h", scope: set[int] | None = None) -> dict:
+    """Requests, cost and latency per time bucket, for the console's charts."""
+    window = window if window in BUCKETS else "24h"
+    n, width = BUCKETS[window]
+    end = datetime.now(UTC)
+    start = end - n * width
+    async with sessionmaker() as s:
+        rows = (await s.execute(select(
+            TraceRow.created_at, TraceRow.shadow_cost_usd, TraceRow.baseline_cost_usd, TraceRow.latency_ms,
+            TraceRow.final_tier, TraceRow.terminated,
+        ).where(TraceRow.created_at >= start, *_owned(scope)).order_by(TraceRow.created_at)
+            .limit(50_000))).all()
+    buckets = [{"t": (start + i * width).isoformat(), "requests": 0, "cost": 0.0, "baseline": 0.0, "lat": [],
+                "tiers": {}, "cache_hits": 0} for i in range(n)]
+    for created, cost, baseline, latency, tier, terminated in rows:
+        created = created if created.tzinfo else created.replace(tzinfo=UTC)
+        b = buckets[min(n - 1, max(0, int((created - start) / width)))]
+        b["requests"] += 1
+        b["cost"] += cost or 0.0
+        b["baseline"] += baseline or 0.0
+        b["lat"].append(latency or 0)
+        b["tiers"][tier or "-"] = b["tiers"].get(tier or "-", 0) + 1
+        b["cache_hits"] += terminated == "cache_hit"
+    for b in buckets:
+        lat = sorted(b.pop("lat"))
+        b["p50_ms"], b["p95_ms"] = _pct(lat, 50), _pct(lat, 95)
+        b["cost"], b["baseline"] = round(b["cost"], 6), round(b["baseline"], 6)
+    return {"window": window, "bucket_seconds": int(width.total_seconds()), "buckets": buckets}
 
 
 def _pct(values: list[int], p: int) -> int | None:

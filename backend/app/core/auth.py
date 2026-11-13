@@ -1,14 +1,39 @@
+"""Who is calling: an API key (Bearer), the public demo key, or a signed-in console session (cookie).
+
+`require_api_key` returns the id of the API key the request is billed to and puts a `Principal` on
+`request.state`. Console sessions act through the account's own "Console" key, so every trace has an owner.
+What a caller may *see* is decided by `trace_scope`: admins and the local dev key see everything, an account
+sees the traffic of its own keys, the demo key sees demo traffic, and a bare key sees only itself.
+"""
+
 import hashlib
 import hmac
 import secrets
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import select
 
 from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY
-from app.db.models import ApiKey
+from app.db.models import ApiKey, SessionRow, User
 
 DEMO_KEY_ID = -1  # api_key_id recorded on traces made with the public demo key
+SESSION_COOKIE = "nr_session"
+CONSOLE_KEY_NAME = "Console"
+_last_used_written: dict[int, float] = {}  # key id → monotonic time of the last last_used_at write
+
+
+@dataclass
+class Principal:
+    kind: str  # dev | demo | key | session
+    key_id: int | None = None
+    user: User | None = None
+
+    @property
+    def is_admin(self) -> bool:
+        return self.kind == "dev" or (self.user is not None and self.user.role == "admin")
 
 
 def hash_key(key: str) -> str:
@@ -19,30 +44,110 @@ def new_key() -> str:
     return "nr_live_" + secrets.token_urlsafe(24)
 
 
+async def create_api_key(s, name: str, user_id: int | None) -> tuple[ApiKey, str]:
+    key = new_key()
+    row = ApiKey(name=name, key_hash=hash_key(key), prefix=key[:12], user_id=user_id)
+    s.add(row)
+    await s.flush()
+    return row, key
+
+
+async def console_key_id(s, user: User) -> int:
+    """The key that console (session) requests are recorded under; created on first use."""
+    row = (await s.execute(select(ApiKey).where(
+        ApiKey.user_id == user.id, ApiKey.name == CONSOLE_KEY_NAME, ApiKey.revoked.is_(False))
+        .order_by(ApiKey.id).limit(1))).scalar_one_or_none()
+    if row is None:
+        row, _ = await create_api_key(s, CONSOLE_KEY_NAME, user.id)
+        await s.commit()
+    return row.id
+
+
+async def create_session(s, user: User, days: int) -> str:
+    token = secrets.token_urlsafe(32)
+    s.add(SessionRow(token_hash=hash_key(token), user_id=user.id,
+                     expires_at=datetime.now(UTC) + timedelta(days=days)))
+    return token
+
+
+async def session_user(s, token: str) -> User | None:
+    row = (await s.execute(select(SessionRow).where(SessionRow.token_hash == hash_key(token)))).scalar_one_or_none()
+    if row is None:
+        return None
+    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+    if expires < datetime.now(UTC):
+        await s.delete(row)
+        await s.commit()
+        return None
+    return await s.get(User, row.user_id)
+
+
 async def require_api_key(request: Request, authorization: str = Header(default="")) -> int | None:
-    """Returns the api_keys.id (None for the dev key). Raises 401 otherwise.
+    """Returns the api_keys.id the request runs under (None for the dev key). Raises 401 otherwise.
     GET requests may pass the key as `?api_key=` because browsers' EventSource can't set headers."""
     token = authorization.removeprefix("Bearer ").strip()
     if not token and request.method == "GET":
         token = request.query_params.get("api_key", "").strip()
-    if not token:
-        raise HTTPException(401, "missing bearer API key")
     services = request.app.state.services
     settings = services.settings
+    if not token:
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if cookie:
+            async with services.sessionmaker() as s:
+                user = await session_user(s, cookie)
+                if user is not None:
+                    key_id = await console_key_id(s, user)
+                    request.state.principal = Principal("session", key_id, user)
+                    return key_id
+        raise HTTPException(401, "sign in or send a bearer API key")
     dev = settings.dev_api_key
     dev_allowed = bool(dev) and not (settings.production and dev == DEFAULT_DEV_KEY)
     if dev_allowed and hmac.compare_digest(token, dev):
+        request.state.principal = Principal("dev")
         return None
     demo = settings.public_demo_key
     if demo and hmac.compare_digest(token, demo):
         request.state.demo = True
+        request.state.principal = Principal("demo", DEMO_KEY_ID)
         return DEMO_KEY_ID
     async with services.sessionmaker() as s:
         row = (await s.execute(select(ApiKey).where(ApiKey.key_hash == hash_key(token),
                                                     ApiKey.revoked.is_(False)))).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(401, "invalid API key")
+        if row is None:
+            raise HTTPException(401, "invalid API key")
+        user = await s.get(User, row.user_id) if row.user_id else None
+        now = time.monotonic()
+        if now - _last_used_written.get(row.id, -1e9) > 60:  # at most one write a minute per key
+            _last_used_written[row.id] = now
+            row.last_used_at = datetime.now(UTC)
+            await s.commit()
+    request.state.principal = Principal("key", row.id, user)
     return row.id
+
+
+async def trace_scope(request: Request) -> set[int] | None:
+    """API-key ids whose traffic the caller may see; None means everything."""
+    p: Principal | None = getattr(request.state, "principal", None)
+    if p is None:
+        return set()
+    if p.is_admin:
+        return None
+    if p.user is not None:
+        async with request.app.state.services.sessionmaker() as s:
+            ids = (await s.execute(select(ApiKey.id).where(ApiKey.user_id == p.user.id))).scalars().all()
+        return set(ids)
+    return {p.key_id} if p.key_id is not None else set()
+
+
+async def require_user(request: Request) -> User:
+    """Console-only endpoints (account, key management): a signed-in session is required."""
+    cookie = request.cookies.get(SESSION_COOKIE)
+    if cookie:
+        async with request.app.state.services.sessionmaker() as s:
+            user = await session_user(s, cookie)
+        if user is not None:
+            return user
+    raise HTTPException(401, "sign in required")
 
 
 async def require_admin(request: Request, x_admin_token: str = Header(default="")) -> None:
@@ -55,4 +160,5 @@ async def require_admin(request: Request, x_admin_token: str = Header(default=""
 
 
 ApiKeyDep = Depends(require_api_key)
+UserDep = Depends(require_user)
 AdminDep = Depends(require_admin)

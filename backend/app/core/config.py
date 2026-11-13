@@ -34,8 +34,15 @@ class Settings(BaseSettings):
     demo_daily_cap: int = 300
     demo_max_tokens: int = 1024
 
+    # Accounts for the console. The first account created becomes the admin (sees all traffic).
+    nr_allow_signup: bool = True
+    session_days: int = 14
+    # Per-account request limits (0 = unlimited): they protect the shared free-tier provider quotas.
+    user_rpm: int = 30
+    user_daily_cap: int = 1000
+
     config_dir: Path = BACKEND_DIR / "config"
-    # Built landing page (website/ → npm run build). Served at "/" when present; otherwise "/" opens the console.
+    # Built web app (website/ → npm run build): landing pages at "/", console at "/app".
     site_dir: Path = REPO_DIR / "website" / "dist"
     docs_dir: Path = REPO_DIR / "data" / "docs"
     artifacts_dir: Path = BACKEND_DIR / "artifacts"

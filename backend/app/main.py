@@ -1,17 +1,34 @@
 import logging
 import re
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import chat, platform
+from app.api import accounts, chat, platform
 from app.core.config import Settings, get_settings
 from app.core.services import attach_memory_persistence, build_services
 from app.db.session import init_db
+
+API_PREFIXES = ("v1/", "auth/", "admin/", "docs", "openapi.json", "healthz")
+
+
+class SinglePageApp(StaticFiles):
+    """Static files with a fallback to index.html, so client-side routes such as /app/traces load on a
+    hard refresh. Unknown API paths and missing asset files still return 404."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as e:
+            last = path.rsplit("/", 1)[-1]
+            if e.status_code != 404 or path.startswith(API_PREFIXES) or "." in last:
+                raise
+            return await super().get_response("index.html", scope)
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -56,18 +73,22 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
                        allow_methods=["*"], allow_headers=["*"], expose_headers=["x-neuroroute-trace-id"])
     app.include_router(chat.router)
     app.include_router(platform.router)
-    ui_dir = Path(__file__).parent / "ui"
-    if ui_dir.exists():
-        app.mount("/ui", StaticFiles(directory=ui_dir, html=True), name="ui")
+    app.include_router(accounts.router)
+    @app.get("/ui", include_in_schema=False)
+    @app.get("/ui/", include_in_schema=False)
+    async def old_console():  # the console moved into the web app
+        return RedirectResponse("/app")
+
     site_dir = settings.site_dir
     if (site_dir / "index.html").exists():
-        # Landing page at "/" (mounted last, so /v1, /admin, /ui, /docs and /healthz keep priority).
-        app.mount("/", StaticFiles(directory=site_dir, html=True), name="site")
-    elif ui_dir.exists():
+        # The web app (landing pages, sign-in, console). Mounted last, so API routes keep priority.
+        app.mount("/", SinglePageApp(directory=site_dir, html=True), name="site")
+    else:
 
         @app.get("/", include_in_schema=False)
         async def root():
-            return RedirectResponse("/ui/")
+            return {"name": "NeuroRoute", "api": "/v1", "docs": "/docs",
+                    "web_app": "not built: run `npm install && npm run build` in website/"}
     return app
 
 
