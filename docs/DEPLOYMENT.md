@@ -1,11 +1,11 @@
 # Deploying NeuroRoute
 
-NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway, the dashboard (`/ui`) and the landing
-page (`/`, built from `website/` in a Node build stage) run in one process. A deployment needs three free API keys and, optionally, a free Postgres database.
+NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway and the web app (website at `/`, sign-in at
+`/login`, console at `/app`, built from `website/` in a Node build stage) run in one process. A deployment needs three free API keys and, optionally, a free Postgres database.
 
 ```
                 ┌──────────────── one container (Dockerfile at repo root) ────────────────┐
- browser ─────► │  /ui dashboard  ·  /v1/* OpenAI-compatible API  ·  /healthz             │
+ browser ─────► │  / website · /app console · /v1/* OpenAI-compatible API · /healthz     │
  OpenAI SDK ──► │  routing · tools · verifier · cache · experience memory (in-process)    │──► Groq / Gemini / NVIDIA
                 └───────────────────────────────┬─────────────────────────────────────────┘
                                                 │ DATABASE_URL (optional)
@@ -58,7 +58,8 @@ and wakes on the next visit.
      README from `deploy/huggingface/README.md`.
    - **By hand:** `git clone https://huggingface.co/spaces/you/neuroroute`, copy the project in, replace its
      `README.md` with `deploy/huggingface/README.md`, commit and push.
-4. Open `https://you-neuroroute.hf.space` (landing page) or `/ui` (console).
+4. Open `https://you-neuroroute.hf.space` and create the first account. It becomes the admin and sees all traffic.
+   Then set `NR_ALLOW_SIGNUP=false` in the Space settings if nobody else should sign up.
 
 ## 4. Option B: Render
 
@@ -76,7 +77,7 @@ docker run -p 7860:7860 --env-file .env -e NR_ENV=production neuroroute
 Production-like stack locally (gateway + Postgres):
 
 ```bash
-docker compose up --build          # → http://localhost:8000/ui
+docker compose up --build          # → http://localhost:8000
 ```
 
 `docker-compose.yml` forces the cloud profile inside the container. To use the hybrid profile with Ollama on
@@ -88,21 +89,22 @@ your machine, set `NR_MODELS_FILE_DOCKER=models.hybrid.yaml`. The container reac
 1. neon.tech → create a project → copy the connection string (`postgresql://…?sslmode=require&channel_binding=require`).
 2. Set it as `DATABASE_URL`. Tables are created on first start.
 
-It stores traces (dashboard Live and Traces tabs), API keys, and the **experience learned online**. Without a
+It stores accounts and sessions, traces, API keys, and the **experience learned online**. Without a
 database, a restart wipes everything the router learned since deploy.
 
 ## 7. After deploying
 
 ```bash
 curl https://<host>/healthz                                   # providers, tiers, embedder, memory size
+# API keys: sign in and create them under Console → API keys. Or, without an account:
 curl -X POST https://<host>/admin/keys -H "x-admin-token: $ADMIN_TOKEN" \
      -H "content-type: application/json" -d '{"name": "team"}'   # → {"key": "nr_live_…"}
 NR_API_KEY=nr_live_… uv run python scripts/demo.py https://<host>/v1   # 7 very different requests
 ```
 
 Before a live demo:
-- open `/ui` a few minutes early so a sleeping Space wakes up;
-- check the **System** tab: every tier should show "available" with closed circuits.
+- open the site a few minutes early so a sleeping Space wakes up;
+- check **Console → Providers**: every tier should show "available".
 
 ## 8. Seeding the cloud router's memory (optional)
 

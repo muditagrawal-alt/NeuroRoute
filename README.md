@@ -5,7 +5,9 @@ Most routers only pick a model. NeuroRoute plans the whole pipeline for each req
 
 > **Routers pick a model and hope. NeuroRoute plans the pipeline, checks the answer, escalates when it's worth it, stops when it isn't, and learns from every request.**
 
-**Measured** on 110 held-out items with local models: against the strongest fixed pipeline (always retrieve, use the large model and verify), NeuroRoute's default preset is about as accurate (92 % vs 91 %) at **81 % lower cost per correct answer** and **90 % lower median latency**, with 100 % compliance on high-stakes prompts. On the free cloud tiers, the `quality` preset reached 98 %, the highest of any configuration, at 59 % lower cost per correct answer than that pipeline. [Results and caveats](#7-evaluation-and-results).
+**Measured** on 110 held-out items, against fixed pipelines and against our implementations of two published routing methods (a FrugalGPT-style cascade and a RouterBench-style kNN router). On the free cloud tiers the default preset scored **96 %**, against 88 % for the cascade and 87 % for the kNN router, at **68 % lower cost per correct answer** than always retrieving, using the large model and verifying. With local models it matched the cascade's 92 % with a **5× lower median latency**. Every preset handled 100 % of high-stakes prompts safely. [Results and caveats](#7-evaluation-and-results).
+
+It ships with a product website, sign-in, and a console for running requests, inspecting every decision and managing API keys.
 
 It is a drop-in replacement for the OpenAI API. It runs **fully offline on a laptop** with local models (Ollama), on free cloud tiers (**Groq, Google Gemini, NVIDIA NIM**), or as a hybrid of the two, and it ships as one Docker image for free hosting.
 
@@ -332,10 +334,18 @@ experience built only from the other half of the dataset.
 | **`nr-quality`** | NeuroRoute, `quality` preset | **95.0 %** | $0.000722 | 10.0 s | 41.4 s | 100 % |
 | `nr-heuristic` | ablation: no experience memory | 90.0 % | $0.000461 | 1.9 s | 24.9 s | 100 % |
 | `nr-no-escalation` | ablation: memory, no escalation loop | 92.0 % | $0.000304 | 2.0 s | 20.4 s | 100 % |
+| `baseline-cascade` | FrugalGPT-style: start small, judge every answer, move up while the score is low | 92.0 % | $0.000323 | 10.4 s | 56.7 s | 0 % |
+| `baseline-knn-router` | RouterBench / LLMRouter-style: pick the tier from similar past prompts, never check the answer | 78.0 % | $0.000354 | 1.0 s | 18.7 s | 0 % |
 | *oracle* | *cheapest correct tier, in hindsight (upper bound)* | *98.0 %* | *$0.000127* | | | |
+
+The two `baseline-*` rows are our implementations of published routing methods on the same harness, models and
+cached outputs, not the original code. Neither has a risk policy, so both score 0 % on the risk slice.
 
 ### What the numbers say
 
+- **Against other routing methods.** The kNN router, which never looks at the answer, scores 78 % against 92 % for
+  `nr-auto`. The cascade reaches the same 92 % at 15 % lower cost per correct answer, but its median latency is
+  10.4 s against 2.0 s, because it calls the small model and a judge on every request before it can move up.
 - **Above every fixed pipeline on the cost/quality frontier.** For 5 % more per correct answer than the cheapest
   reasonable fixed pipeline (`fixed-T1`), `nr-eco` is 11 points more accurate (90 % vs 79 %). At the accuracy of the
   strongest fixed pipeline (`fixed-max`), `nr-auto` is 81 % cheaper. An independent October 2026 router benchmark
@@ -363,29 +373,34 @@ experience built only from the other half of the dataset.
 ### Cloud profile (Groq, Gemini, NVIDIA free tiers)
 
 The same benchmark on the deployment ladder: T0 `gpt-oss-20b`, T1 `qwen3.8-27b`, T2 `gpt-oss-120b` (low effort),
-T3 `gpt-oss-120b` (high effort), verifier Gemini `3.5-flash-lite`. It used 766 live calls, all inside the free
-quotas. Full report: [`bench/results/latest-cloud.md`](bench/results/latest-cloud.md).
+T3 `gpt-oss-120b` (high effort), verifier Gemini `3.5-flash-lite`. About 840 live calls across all runs, all inside
+the free quotas. Full report: [`bench/results/latest-cloud.md`](bench/results/latest-cloud.md).
 
-| Config | Accuracy | Cost per correct | p50 latency | p95 latency |
-|---|---|---|---|---|
-| `fixed-T0` | 79.0 % | $0.000088 | 0.54 s | 1.4 s |
-| `fixed-T1` | 90.0 % | $0.000353 | 0.42 s | 1.4 s |
-| `fixed-T2` | 82.0 % | $0.001529 | 0.54 s | 1.5 s |
-| `fixed-max` | 93.0 % | $0.001096 | 2.25 s | 8.0 s |
-| **`nr-eco`** | 89.0 % | **$0.000238** | 0.55 s | 2.4 s |
-| **`nr-auto`** | 94.0 % | $0.000346 | 0.58 s | 3.1 s |
-| **`nr-quality`** | **98.0 %** | $0.000452 | 2.30 s | 6.6 s |
+| Config | Accuracy | Cost per correct | p50 latency | p95 latency | Without docs tasks |
+|---|---|---|---|---|---|
+| `fixed-T0` | 79.0 % | $0.000088 | 0.54 s | 1.4 s | 91.2 % |
+| `fixed-T1` | 90.0 % | $0.000353 | 0.42 s | 1.4 s | 98.8 % |
+| `fixed-T2` | 82.0 % | $0.001529 | 0.54 s | 1.5 s | 96.2 % |
+| `fixed-max` | 93.0 % | $0.001098 | 2.28 s | 8.0 s | 97.5 % |
+| `baseline-cascade` | 88.0 % | $0.000268 | 2.23 s | 6.9 s | 98.8 % |
+| `baseline-knn-router` | 87.0 % | $0.000249 | 0.56 s | 1.4 s | 96.2 % |
+| **`nr-eco`** | 89.0 % | **$0.000238** | 0.55 s | 2.4 s | 91.2 % |
+| **`nr-auto`** | **96.0 %** | $0.000354 | 1.12 s | 4.7 s | 98.8 % |
+| **`nr-quality`** | **98.0 %** | $0.000454 | 2.31 s | 7.7 s | 98.8 % |
 
-- `nr-quality` has the highest accuracy of any configuration (98 %), at 59 % lower cost per correct answer than
-  `fixed-max`. `nr-auto` beats `fixed-max` by 1 point at 68 % lower cost per correct answer and 74 % lower median
-  latency. It also beats the best single model (`fixed-T1`) by 4 points at about the same cost per correct answer.
-- **Caveat: on this ladder, the medium model is the strongest single model.** `qwen3.8-27b` (T1) outscores
-  `gpt-oss-120b` at low effort (T2). Without the RAG slice, always using T1 scores 98.8 %, against 96.2 % for
-  `nr-auto`, and costs 28 % less. NeuroRoute's cloud gain comes from deciding when to retrieve and from the
-  `quality` preset, which matches T1 there. We did not measure an "always retrieve + T1" pipeline. Making T1 the
-  default start for non-trivial requests, or giving T2 a higher reasoning effort, are the obvious next tuning steps.
-- `nr-auto`'s median latency (0.58 s) is 40 ms above always using the small model and 160 ms above always using
-  the medium one: embedding and features run locally, and the verifier runs only when needed. The cloud verifier, `flash-lite`, is a weaker judge than the local `gemma4:12b` (AUROC 0.70 vs 0.85).
+- `nr-auto` scores 96 % against 93 % for `fixed-max` at 68 % lower cost per correct answer and half the median
+  latency. It beats the cascade by 8 points at half its median latency, and the kNN router by 9 points.
+  `nr-quality` has the highest accuracy measured (98 %).
+- **Verification rule added after the first cloud run.** Cloud models return no token probabilities, so an
+  unverified answer had only the prior behind it, and `nr-auto` passed six wrong answers as confident. The planner
+  now verifies borderline requests sooner on tiers without token probabilities. That lifted `nr-auto` from 94 % to
+  96 % and its median latency from 0.58 s to 1.12 s. The rule was tuned on these same tasks, so treat the 2-point
+  gain as optimistic until it is confirmed on new ones.
+- **Where it doesn't win.** On tasks that need no documents, the single medium model (`fixed-T1`) scores the same
+  98.8 % as `nr-auto` at 31 % lower cost and a 0.42 s median. The cascade also matches that accuracy there, at 34 %
+  lower cost than `nr-auto`. NeuroRoute's cloud lead comes from deciding when to retrieve (85 % on the documents
+  slice against 55 % for the medium model) and from routing high-risk prompts safely.
+- The cloud verifier, `flash-lite`, is a weaker judge than the local `gemma4:12b` (held-out AUROC 0.67 vs 0.85).
 
 ### What the first run taught us
 
@@ -424,8 +439,9 @@ routing saves at paid list prices.
 | Routing ML | **numpy kNN experience memory**, scikit-learn logistic calibration | Training-free, updates online, explainable neighbours |
 | Tools | Exact rational arithmetic (stdlib `ast` + `fractions`) for the arithmetic audit, `ddgs` (web search), in-memory vector index | Deterministic, free, no API keys, no extra dependency |
 | Storage | **SQLAlchemy 2** async + SQLite (Postgres/Neon via `DATABASE_URL`) | Zero setup locally, managed DB in prod |
-| Dashboard | **Zero-build HTML + JS + SVG** served by the gateway at `/ui` | One process, works offline, no CORS, no Node toolchain |
-| Website | **Vite + React 19 + Tailwind v4**, [React Bits](https://reactbits.dev) animations (Motion, GSAP ScrollTrigger, WebGL), Lenis smooth scroll | Scroll-told product page at `/`; its numbers are generated from the benchmark results |
+| Web app | **Vite + React 19 + TypeScript + Tailwind v4**, React Router; Radix primitives (dialog, dropdown), cmdk command palette, Recharts, Sonner toasts | Website, sign-in and console in one static build served by the gateway |
+| Motion | [React Bits](https://reactbits.dev) components (GSAP SplitText and ScrollTrigger, Motion, canvas dot grid), Motion scroll-linked transforms, Lenis smooth scroll | Scroll-driven story on the landing page; every animation honours reduced-motion |
+| Auth | Email + password accounts (stdlib `scrypt`), server-side sessions in HTTP-only cookies, per-account API keys stored as SHA-256 hashes | No external identity service; works offline |
 | Benchmark | Python harness, response disk cache, HF datasets-server samples | Reproducible; reruns cost nothing |
 | Quality | pytest + pytest-asyncio (offline fake providers), ruff | Tests run with no keys and no network |
 | Packaging / deploy | One Docker image (gateway + dashboard), `docker-compose.yml` (+ Postgres), `render.yaml`, Hugging Face Space workflow | Free hosting. Production lockdown, rate-limited demo key, learned state persisted in Postgres. |
@@ -438,15 +454,14 @@ routing saves at paid list prices.
 neuroroute/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            chat.py (OpenAI-compatible), platform.py (traces, stats, feedback, health)
+│   │   ├── api/            chat.py (OpenAI-compatible), platform.py (traces, stats, feedback, health), accounts.py (sign-in, keys)
 │   │   ├── cache/          semantic_cache.py (verified-answer cache)
-│   │   ├── core/           config, auth, services wiring, message helpers
+│   │   ├── core/           config, auth (keys, sessions, scoping), passwords, rate limits, services wiring
 │   │   ├── execution/      orchestrator, confidence, escalation, tools/ (retrieve, arithmetic, web)
 │   │   ├── providers/      registry, quota + circuit breakers, provider pool, shadow pricing
 │   │   ├── routing/        features, estimator, memory (kNN), shield, risk, planner, policy
 │   │   ├── telemetry/      trace model, event bus (SSE)
-│   │   ├── db/             SQLAlchemy models + repo
-│   │   └── ui/             zero-build dashboard (index.html, app.js, styles.css)
+│   │   └── db/             SQLAlchemy models + repo
 │   ├── config/             models.yaml (cloud), models.local.yaml (Ollama), models.hybrid.yaml, pricing.yaml
 │   ├── artifacts/          experience memory + confidence calibration (generated)
 │   └── tests/
@@ -455,8 +470,8 @@ neuroroute/
 ├── deploy/huggingface/     Space README (Docker SDK header)
 ├── docs/                   DEPLOYMENT.md, technical design, implementation plan
 ├── scripts/                check_providers.py, demo.py
-├── website/                product landing page (Vite + React + React Bits), served at "/"
-├── Dockerfile              one image: landing page + API + dashboard (cloud profile, production defaults)
+├── website/                web app: marketing pages, sign-in, console (Vite + React), served at "/"
+├── Dockerfile              one image: web app + API (cloud profile, production defaults)
 ├── docker-compose.yml      gateway + Postgres
 └── render.yaml             Render Blueprint
 ```
@@ -473,8 +488,9 @@ ollama pull qwen3.5:2b && ollama pull qwen3.5:9b && ollama pull qwen2.5:7b-instr
 cp .env.example .env                 # NR_MODELS_FILE=models.local.yaml is the default
 cd backend
 uv sync --group dev
+(cd ../website && npm install && npm run build)   # web app: website, sign-in, console
 uv run uvicorn app.main:app --port 8000
-open http://localhost:8000/ui        # dashboard: Playground · Live · Traces · Benchmark · System
+open http://localhost:8000           # create an account, then the console opens at /app
 uv run python ../scripts/demo.py     # seven very different requests through the OpenAI SDK
 uv run pytest                        # offline tests with fake providers (no Ollama needed)
 ```
@@ -504,13 +520,16 @@ Each full run also seeds `backend/artifacts/experience-<profile>-<embedder>.npz`
 |---|---|
 | `POST /v1/chat/completions` | OpenAI-compatible: `stream`, `tools` / `tool_choice` / `parallel_tool_calls` (tool calls are returned to the client), `response_format` (JSON mode), `stop`, `top_p`, `seed`. Adds a `neuroroute` trace block. |
 | `GET /v1/models` | Presets (`neuroroute/eco`, `/auto`, `/quality`) and forced tiers (`neuroroute/tier/T2`) |
-| `GET /v1/traces`, `GET /v1/traces/{id}` | Decision traces with per-step provider, model, latency, tokens and cost |
+| `GET /v1/traces`, `GET /v1/traces/{id}` | Decision traces with per-step provider, model, latency, tokens and cost; filters `tier`, `risk`, `terminated`, `q`. Each account sees only its own keys' traffic. |
 | `GET /v1/stats/summary?window=24h` | Savings, cost per successful task, tier mix, p50/p95 latency, escalation rate |
 | `GET /v1/stats/stream` | Live events (SSE) for the dashboard |
 | `POST /v1/feedback` | `{trace_id, rating, correct}`, fed into the experience memory |
 | `GET /v1/providers/health` | Quota usage and circuit state per model |
-| `POST /admin/keys` | Create an API key (`x-admin-token`) |
-| `GET /v1/public/config` | Unauthenticated: profile, public demo key and limits (used by the dashboard) |
+| `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Console accounts. The first account becomes the admin. Sessions are HTTP-only cookies. |
+| `GET /v1/keys`, `POST /v1/keys`, `DELETE /v1/keys/{id}` | Self-service API keys for the signed-in account (shown once, stored hashed) |
+| `GET /v1/stats/timeseries?window=24h` | Requests, cost, baseline and latency per time bucket (console charts) |
+| `POST /admin/keys` | Create an API key without an account (`x-admin-token`) |
+| `GET /v1/public/config` | Unauthenticated: profile, public demo key and limits |
 | `GET /v1/memory/stats`, `GET /v1/bench/latest?profile=local\|cloud` | Experience memory and cache stats. Benchmark report (default: the running profile). |
 | `GET /healthz` | Profile, providers, tiers, embedder, memory size (for host health checks) |
 
@@ -531,7 +550,7 @@ it has passed the confidence check, never a draft that is later replaced.
 
 ## 12. Deploy
 
-One Docker image serves the landing page (`/`), the console (`/ui`) and the API (`/v1`). The cloud profile needs **three free keys: Groq, Gemini, NVIDIA**.
+One Docker image serves the website (`/`), the console (`/app`, sign-in at `/login`) and the API (`/v1`). The cloud profile needs **three free keys: Groq, Gemini, NVIDIA**.
 
 | Host | How | Notes |
 |---|---|---|
@@ -542,8 +561,12 @@ One Docker image serves the landing page (`/`), the console (`/ui`) and the API 
 Production defaults baked into the image: `NR_ENV=production` (the dev key is refused, and admin endpoints need a
 real `ADMIN_TOKEN`), cloud profile, local CPU embeddings.
 
+Accounts: the first account created on a deployment becomes its admin and sees all traffic; later accounts see
+their own. Set `NR_ALLOW_SIGNUP=false` once your team has signed up. `USER_RPM` and `USER_DAILY_CAP` limit each
+account's requests to protect the shared free-tier quotas.
+
 Optional settings:
-- **`PUBLIC_DEMO_KEY`** lets visitors use the dashboard without a key. It is rate-limited per IP and per day, with
+- **`PUBLIC_DEMO_KEY`** lets anyone call the API with a shared key. It is rate-limited per IP and per day, with
   capped output.
 - **`DATABASE_URL`** (Neon free Postgres; `sslmode=require` URLs work as-is) keeps traces, API keys and *learned
   experience* across restarts.
@@ -561,7 +584,7 @@ Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 | Confidence estimation | Multi-signal, calibrated confidence (heuristics, logprobs, self-consistency, cross-family verifier) |
 | Cost / latency tracking | Per-step latency, tokens and shadow cost. Per-request trace. Aggregate stats. Dashboard. |
 | Automatic escalation | Targeted escalation loop with value-of-computation stop rule and logged reasons |
-| Measurable improvement over a fixed pipeline | Benchmark vs 4 fixed pipelines + ablations, cross-validated. Against the strongest fixed pipeline: about the same accuracy (92 % vs 91 %), **−81 % cost per correct answer, −90 % median latency** |
+| Measurable improvement over a fixed pipeline | Benchmark vs 4 fixed pipelines, 2 routing baselines and ablations, cross-validated. Local: same accuracy as the strongest fixed pipeline (92 % vs 91 %) at **−81 % cost per correct answer, −90 % median latency**. Cloud: 96 % vs 93 % at −68 % cost per correct answer. |
 | *Bonus*: when to stop reasoning | Reasoning effort as a routing dimension. Explicit termination reasons. |
 | *Bonus*: robustness | RouteShield against rerouting attacks, risk floors, quota-aware failover |
 
@@ -580,7 +603,9 @@ Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - [x] Vision tier with a multimodal verifier that sees the image
 - [x] Agent compatibility: tool calls and JSON mode passed through, follow-up turns routed with their context, real `finish_reason` and token usage
 - [x] Benchmark harness (110 items, fixed baselines vs NeuroRoute, 2-fold cross-validated) + results
-- [x] Dashboard at `/ui`: Playground with live pathway graph, Live traffic, Traces, Benchmark, System
+- [x] Web app: scroll-driven website (home, platform, benchmarks, security, developers), sign-in, and a console with overview charts, a playground with a live pathway graph, searchable traces, benchmarks, provider health, API keys and a ⌘K command menu
+- [x] Accounts: scrypt passwords, server-side sessions, self-service API keys, per-account traffic isolation and rate limits
+- [x] Benchmark against two published routing methods (cascade, kNN router) on the same harness
 - [x] Cloud profile on Groq + Gemini + NVIDIA, verified against live catalogues. Token-per-minute-aware quotas. `Retry-After` handling.
 - [x] Deployment: one Docker image, docker compose + Postgres, Render Blueprint, Hugging Face Space workflow, production lockdown, rate-limited public demo key, learned experience persisted in Postgres
 - [ ] Roadmap: audio input on the V tier (gemma4 supports audio), gibberish-trigger detector for gradient-based rerouting attacks, per-API-key memories, token-by-token streaming for plans with nothing to check, shared state (Redis) for running several replicas

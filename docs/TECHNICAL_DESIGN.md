@@ -7,7 +7,7 @@
 > - **RouteShield** (`routing/shield.py`): prompt text can no longer steer the router (defence against published rerouting attacks).
 > - **Value-of-computation stop rule** with a `not_worth_it` termination (`execution/escalation.py`). Logprob and arithmetic-audit confidence signals, combined by a logistic model that is used only if it beats the hand-set combiner on held-out data.
 > - **Verified-answer cache** with number/entity guards (`cache/semantic_cache.py`).
-> - **Dashboard** is a zero-build page served by the gateway at `/ui` (no Next.js / Vercel), with live step events over SSE.
+> - **Web app** (Vite + React, built into the image): website at `/`, sign-in, and a console at `/app` with live step events over SSE. Accounts use scrypt passwords and server-side sessions; each account sees only its own traffic.
 > - **Benchmark** (`bench/`): 110 items, fixed baselines vs NeuroRoute presets, 2-fold cross-validated, shared response cache.
 > - **The calculator tool was replaced by an arithmetic audit** (`execution/tools/arithmetic.py`). In the first benchmark, a small model pre-computing expressions that the answering model was told to trust lowered GSM8K accuracy at T2 from 88 % to 72 %. Now the answering model reasons normally, every `expression = result` in its working is recomputed exactly (no model call), and a wrong line triggers one repair at the same tier with the exact values. Repairs don't count against the escalation budget.
 > - **No local T3.** `qwen3.5:9b` with thinking on took about 4 minutes per maths question on the M4 laptop and ran out of its 4,096-token budget before answering 9 times out of 10. The local ladder stops at T2; T3 is cloud-only (hybrid/cloud profiles).

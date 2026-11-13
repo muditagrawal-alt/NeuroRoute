@@ -4,7 +4,7 @@ prints the pathway the router built for each one.
 Start the gateway first (from backend/):  uv run uvicorn app.main:app --port 8000
 Then:                                     uv run python ../scripts/demo.py [base_url]
 (against a deployment: NR_API_KEY=<key> uv run python ../scripts/demo.py https://<host>/v1)
-Watch it live at http://localhost:8000/ui (Live tab).
+Watch them arrive in the console at http://localhost:8000/app (sign in first).
 """
 
 import os

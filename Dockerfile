@@ -1,9 +1,9 @@
-# NeuroRoute in one image: landing page at /, console at /ui, OpenAI-compatible API at /v1.
+# NeuroRoute in one image: website at /, console at /app (sign-in at /login), OpenAI-compatible API at /v1.
 # Works on Hugging Face Spaces (Docker SDK, port 7860), Render, Railway, Fly.io, Cloud Run or any host.
 #   docker build -t neuroroute .
 #   docker run -p 7860:7860 --env-file .env neuroroute     →  http://localhost:7860
 
-# Stage 1: build the landing page (static files only; Node is not in the final image).
+# Stage 1: build the web app (static files only; Node is not in the final image).
 FROM node:24-slim AS site
 WORKDIR /site
 COPY website/package.json website/package-lock.json ./

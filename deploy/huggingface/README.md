@@ -14,7 +14,8 @@ short_description: Self-optimizing AI inference gateway with live routing graph
 A self-optimizing inference gateway: for every request it plans the pathway (model tier, retrieval,
 tools, vision, verification, reasoning budget), checks its own answer, and escalates only when it's worth it.
 
-- Dashboard: `/ui` (Playground with a live routing graph, Live traffic, Traces, Benchmark, System)
+- Website at `/`; create an account, then the console opens at `/app` (playground with a live routing graph,
+  traces, benchmarks, provider health, API keys)
 - OpenAI-compatible API: `POST /v1/chat/completions` with `model="neuroroute/auto"`
 
 Source and docs: see the project's GitHub repository.
