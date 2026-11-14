@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/roboto-flex/wdth.css";
 @import "lenis/dist/lenis.css";
 
 @custom-variant dark (&:where(.dark, .dark *));

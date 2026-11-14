@@ -143,7 +143,14 @@ export default function Story() {
               </ol>
             </div>
             <div className="col-span-7 flex items-center">
-              <div className="min-h-[380px] w-full rounded-lg border border-line-strong bg-surface p-8">
+              <div className="relative min-h-[380px] w-full rounded-lg border border-line-strong bg-surface p-8">
+                <div aria-hidden className="pointer-events-none absolute -right-3 -top-[5.5rem] h-[7rem] overflow-hidden text-[7rem] font-semibold leading-none tracking-[-0.06em] text-line-strong">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span key={active} className="block tabular" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.45, ease: [0.65, 0, 0.35, 1] }}>
+                      {String(active + 1).padStart(2, "0")}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
                 <AnimatePresence mode="wait">
                   <motion.div key={active} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.25 }}>
                     <Visual i={active} />

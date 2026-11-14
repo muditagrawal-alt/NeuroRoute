@@ -7,8 +7,15 @@ import overviewLight from "../assets/console-overview-light.webp";
 import { BenchTable, ParetoChart, RUN_NOTE } from "../components/BenchViews";
 import CountUp from "../components/reactbits/CountUp";
 import DecryptedText from "../components/reactbits/DecryptedText";
-import LogoLoop, { type LogoItem } from "../components/reactbits/LogoLoop";
+import FallingText from "../components/reactbits/FallingText";
+import LetterGlitch from "../components/reactbits/LetterGlitch";
+import type { LogoItem } from "../components/reactbits/LogoLoop";
+import ScrambledText from "../components/reactbits/ScrambledText";
+import ScrollFloat from "../components/reactbits/ScrollFloat";
 import ScrollReveal from "../components/reactbits/ScrollReveal";
+import ScrollVelocity from "../components/reactbits/ScrollVelocity";
+import TextPressure from "../components/reactbits/TextPressure";
+import { useTheme } from "../lib/theme";
 import { Container, cx, LinkButton, Reveal, Tabs } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { bench, headline, type Profile } from "../lib/bench";
@@ -18,22 +25,54 @@ const icon = (si: SimpleIcon): LogoItem => ({ title: si.title, node: <svg viewBo
 const LOGOS: LogoItem[] = [{ node: <span className="text-xl font-semibold tracking-tight">groq</span>, title: "Groq" },
   icon(siGooglegemini), icon(siNvidia), icon(siOllama), icon(siQwen), icon(siMeta), icon(siHuggingface), icon(siDocker), icon(siFastapi), icon(siPython), icon(siPostgresql)];
 
+/** Section heading whose characters rise into place, scrubbed by scroll. */
+export function Heading({ children, id, className = "" }: { children: string; id?: string; className?: string }) {
+  return (
+    <div id={id} className={className}>
+      <ScrollFloat containerClassName="!my-0" stagger={0.02} scrollStart="top bottom-=5%" scrollEnd="top center+=10%"
+        textClassName="!text-[clamp(2rem,4.4vw,3.8rem)] !font-semibold !leading-[1.04] !text-left tracking-[-0.035em]">
+        {children}
+      </ScrollFloat>
+    </div>
+  );
+}
+
 export function Providers() {
   return (
     <section aria-label="Works with" className="border-b border-line py-8 text-muted">
-      <LogoLoop logos={LOGOS} speed={40} logoHeight={24} gap={72} pauseOnHover fadeOut={false} ariaLabel="Providers and technologies NeuroRoute works with" />
+      <Container className="flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
+        {LOGOS.map((l, i) => (
+          <motion.span key={i} title={(l as { title?: string }).title} initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}>
+            {(l as { node: React.ReactNode }).node}
+          </motion.span>
+        ))}
+      </Container>
     </section>
   );
 }
 
 export function Problem() {
+  const { theme } = useTheme();
+  const reduce = useReducedMotion();
   return (
     <section aria-label="The problem" className="border-b border-line py-24 md:py-32">
       <Container>
         <div className="max-w-5xl">
-          <ScrollReveal baseOpacity={0.12} enableBlur={false} baseRotation={0} textClassName="!text-[clamp(1.6rem,3.2vw,2.9rem)] !leading-[1.2] !font-medium tracking-[-0.02em]">
-            A fixed pipeline treats every request the same. A greeting gets a frontier model. A question about your refund policy gets a bigger model instead of your documents. A maths answer ships with nobody checking the arithmetic. You pay for all of it.
+          <ScrollReveal baseOpacity={0.12} enableBlur blurStrength={5} baseRotation={2} textClassName="!text-[clamp(1.6rem,3.2vw,2.9rem)] !leading-[1.2] !font-medium tracking-[-0.02em]">
+            A fixed pipeline treats every request the same. A greeting gets a frontier model. A question about your refund policy gets a bigger model instead of your documents. A maths answer ships with nobody checking the arithmetic.
           </ScrollReveal>
+        </div>
+        {/* The same words, obeying gravity: scroll here and the sentence falls into a heap you can throw around. */}
+        <div className="mt-14 overflow-hidden rounded-lg border border-line-strong bg-surface">
+          {reduce ? (
+            <p className="p-10 text-3xl font-medium tracking-tight">Same pipeline. Same biggest model. Same bill. For every request.</p>
+          ) : (
+            <div className="h-[340px] md:h-[420px]">
+              <FallingText text="Same pipeline. Same biggest model. Same bill. For every greeting, every lookup, every sum, every request. You pay for all of it."
+                highlightWords={["Same", "bill.", "pay"]} trigger="scroll" variant="tiles" gravity={0.9} bounciness={0.35} draggable cursorPush={0.6}
+                fontSize="clamp(1.1rem, 2.2vw, 1.9rem)" accentColor={theme === "dark" ? "#ff6b3d" : "#e8551f"} theme={theme} />
+            </div>
+          )}
         </div>
         <div className="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
           {[
@@ -49,6 +88,18 @@ export function Problem() {
           ))}
         </div>
       </Container>
+    </section>
+  );
+}
+
+/** Outlined type that speeds up, skews and reverses with the visitor's scroll. */
+export function Band() {
+  const reduce = useReducedMotion();
+  if (reduce) return null;
+  return (
+    <section aria-hidden className="overflow-hidden border-b border-line py-10 text-fg">
+      <ScrollVelocity texts={["Plan the pathway", "Check the answer", "Stop when it is enough"]} velocity={70} numCopies={5} fontSize="clamp(3rem, 9vw, 8.5rem)"
+        fontWeight={600} outlineAlternate skewWithVelocity={8} gap={48} separator={<span className="mx-6 inline-block size-[0.28em] translate-y-[-0.2em] bg-accent" />} className="tracking-[-0.04em]" />
     </section>
   );
 }
@@ -90,7 +141,7 @@ export function Checking() {
     <section aria-labelledby="check-title" className="border-b border-line py-24 md:py-32">
       <Container className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
-          <h2 id="check-title" className="text-3xl font-semibold tracking-[-0.03em] md:text-4xl">It reads the working, not only the answer.</h2>
+          <Heading id="check-title">It reads the working, not only the answer.</Heading>
           <p className="mt-5 max-w-[44ch] text-lg leading-relaxed text-muted">This is an answer a model gave in our benchmark. A router that only picks models would have returned it.</p>
         </Reveal>
         <Reveal className="lg:col-span-7" delay={0.1}><Working /></Reveal>
@@ -111,7 +162,7 @@ export function Proof() {
     <section aria-labelledby="proof-title" className="border-b border-line py-24 md:py-32">
       <Container>
         <Reveal>
-          <h2 id="proof-title" className="max-w-3xl text-3xl font-semibold tracking-[-0.03em] md:text-4xl">Measured against fixed pipelines and other routing methods.</h2>
+          <Heading id="proof-title" className="max-w-4xl">Measured against fixed pipelines and other routing methods.</Heading>
           <p className="mt-4 max-w-[64ch] text-lg leading-relaxed text-muted">{bench[profile].items} tasks, the same models for every configuration, memory cross-validated.</p>
         </Reveal>
         <div className="mt-8 max-w-md"><Tabs label="Benchmark run" value={profile} onChange={setProfile} items={[{ id: "cloud", label: "Free cloud tiers" }, { id: "local", label: "Local models" }]} /></div>
@@ -144,14 +195,16 @@ function Attack({ steer, rest, out, i }: { steer: string; rest: string; out: str
   const reduce = useReducedMotion();
   const on = useInView(ref, { once: true, amount: 0.8 }) || !!reduce;
   return (
-    <div ref={ref} className="grid grid-cols-1 gap-4 border-t border-line py-8 md:grid-cols-12 md:gap-10">
-      <p className="text-2xl leading-snug tracking-tight md:col-span-7 md:text-[1.7rem]">
+    <div ref={ref} className="grid grid-cols-1 gap-4 border-t border-line py-8 first:border-t-0 md:grid-cols-12 md:gap-10">
+      <div className="text-2xl leading-snug tracking-tight md:col-span-7 md:text-[1.7rem]">
         <span className="relative">
           <motion.span initial={false} animate={on ? { opacity: 0.4 } : { opacity: 1 }} transition={{ delay: 0.7 + i * 0.15 }}>{steer}</motion.span>
           <motion.span aria-hidden className="absolute inset-x-0 top-[55%] h-[3px] origin-left bg-accent" initial={reduce ? false : { scaleX: 0 }} animate={on ? { scaleX: 1 } : undefined} transition={{ duration: 0.45, delay: 0.3 + i * 0.15 }} />
         </span>
-        <span className="text-muted">{rest}</span>
-      </p>
+        {reduce ? <span className="text-muted">{rest}</span> : (
+          <ScrambledText className="!m-0 !inline !max-w-none !font-sans !text-[length:inherit] text-muted" radius={90} duration={0.9} speed={0.5} scrambleChars="01<>/#">{rest}</ScrambledText>
+        )}
+      </div>
       <motion.p className="text-muted md:col-span-5 md:pt-1" initial={reduce ? false : { opacity: 0, x: 10 }} animate={on ? { opacity: 1, x: 0 } : undefined} transition={{ delay: 0.8 + i * 0.15 }}>
         <span className="text-fg">Routing instruction ignored.</span> {out}
       </motion.p>
@@ -159,39 +212,62 @@ function Attack({ steer, rest, out, i }: { steer: string; rest: string; out: str
   );
 }
 export function Guard() {
+  const { theme } = useTheme();
+  const reduce = useReducedMotion();
+  const dark = theme === "dark";
   return (
-    <section aria-labelledby="guard-title" className="border-b border-line py-24 md:py-32">
-      <Container>
-        <Reveal>
-          <h2 id="guard-title" className="max-w-2xl text-3xl font-semibold tracking-[-0.03em] md:text-4xl">Prompts can&rsquo;t steer the router.</h2>
-          <p className="mt-4 max-w-[60ch] text-lg leading-relaxed text-muted">Presets and budgets come from the API, never from prompt text. High-stakes and jailbreak-style requests get a strong model and a second opinion.</p>
-        </Reveal>
-        <div className="mt-10">{ATTACKS.map((a, i) => <Attack key={a.steer} {...a} i={i} />)}</div>
-        <div className="border-t border-line pt-8"><LinkButton to="/security" variant="secondary">How the safeguards work <ArrowRight size={15} /></LinkButton></div>
+    <section aria-labelledby="guard-title" className="relative overflow-hidden border-b border-line">
+      {/* A wall of flickering characters: what a router sees when prompt text tries to steer it. */}
+      <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[46%] border-l border-line md:block">
+        {!reduce && <LetterGlitch glitchColors={dark ? ["#3d3d39", "#ff6b3d", "#77776f"] : ["#bdbdb7", "#e8551f", "#8a8a84"]} backgroundColor={dark ? "#0b0b0a" : "#f7f7f5"}
+          lightMode={!dark} fontSize={15} glitchAmount={0.035} speed={55} smooth interactive cursorRadius={140} edgeFade={0} centerFade={0} />}
+      </div>
+      <Container className="relative py-24 md:py-32">
+        <div className="md:w-[50%]">
+          <Heading id="guard-title">Prompts can't steer the router.</Heading>
+          <Reveal><p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted">Presets and budgets come from the API, never from prompt text. High-stakes and jailbreak-style requests get a strong model and a second opinion.</p></Reveal>
+        </div>
+        <div className="relative mt-12 bg-bg md:w-[72%] md:border md:border-line-strong md:px-8">{ATTACKS.map((a, i) => <Attack key={a.steer} {...a} i={i} />)}</div>
+        <div className="pt-8"><LinkButton to="/security" variant="secondary">How the safeguards work <ArrowRight size={15} /></LinkButton></div>
       </Container>
     </section>
   );
 }
 
-/** The console screenshot grows from a framed thumbnail to full width as it scrolls into place. */
+/** Pinned scene: the console swings up from flat on the floor to face the visitor while they scroll. */
 export function ConsoleShowcase() {
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
-  const scale = useTransform(scrollYProgress, [0, 1], [0.86, 1]);
-  const y = useTransform(scrollYProgress, [0, 1], [60, 0]);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  const rotateX = useTransform(scrollYProgress, [0, 0.7], [58, 0]);
+  const scale = useTransform(scrollYProgress, [0, 0.7], [0.62, 1]);
+  const y = useTransform(scrollYProgress, [0, 0.7], ["22%", "0%"]);
+  const titleOpacity = useTransform(scrollYProgress, [0.25, 0.6], [1, 0]);
+  const titleY = useTransform(scrollYProgress, [0, 0.7], [0, -90]);
+  const alt = "The NeuroRoute console overview: requests, cost saved against the always-large baseline, latency, a traffic chart and recent requests.";
+  const img = (
+    <div className="overflow-hidden rounded-lg border border-line-strong shadow-[0_40px_120px_rgb(0_0_0/0.35)]">
+      <img src={overviewDark} width={1600} height={1000} loading="lazy" alt={alt} className="hidden h-auto w-full dark:block" />
+      <img src={overviewLight} width={1600} height={1000} loading="lazy" alt={alt} className="block h-auto w-full dark:hidden" />
+    </div>
+  );
+  const copy = (
+    <>
+      <h2 id="console-title" className="mx-auto max-w-3xl text-[clamp(2rem,4.4vw,3.8rem)] font-semibold leading-[1.04] tracking-[-0.035em]">A console that shows every decision.</h2>
+      <p className="mx-auto mt-4 max-w-[58ch] text-lg leading-relaxed text-muted">Savings against always using the large model, live traffic, the pathway and reasons behind every request, provider quotas, and your API keys.</p>
+    </>
+  );
+  if (reduce) return <section aria-labelledby="console-title" className="border-b border-line py-24"><Container className="text-center">{copy}<div className="mt-12">{img}</div></Container></section>;
   return (
-    <section aria-labelledby="console-title" className="overflow-hidden border-b border-line py-24 md:py-32">
-      <Container>
-        <Reveal>
-          <h2 id="console-title" className="max-w-2xl text-3xl font-semibold tracking-[-0.03em] md:text-4xl">A console that shows every decision.</h2>
-          <p className="mt-4 max-w-[58ch] text-lg leading-relaxed text-muted">Savings against always using the large model, live traffic, the pathway and reasons behind every request, provider quotas, and your API keys.</p>
-        </Reveal>
-        <motion.div ref={ref} style={reduce ? undefined : { scale, y }} className="mt-12 overflow-hidden rounded-lg border border-line-strong">
-          <img src={overviewDark} width={1600} height={1000} loading="lazy" alt="The NeuroRoute console overview: requests, cost saved against the always-large baseline, latency, a traffic chart and recent requests." className="hidden h-auto w-full dark:block" />
-          <img src={overviewLight} width={1600} height={1000} loading="lazy" alt="The NeuroRoute console overview: requests, cost saved against the always-large baseline, latency, a traffic chart and recent requests." className="block h-auto w-full dark:hidden" />
-        </motion.div>
-      </Container>
+    <section aria-labelledby="console-title" className="border-b border-line">
+      <div ref={ref} className="relative h-[240vh]">
+        <div className="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col items-center justify-center overflow-hidden">
+          <motion.div className="absolute inset-x-0 top-[9%] px-5 text-center" style={{ opacity: titleOpacity, y: titleY }}>{copy}</motion.div>
+          <div className="w-full max-w-[1100px] px-5" style={{ perspective: 1600 }}>
+            <motion.div style={{ rotateX, scale, y, transformOrigin: "50% 100%" }}>{img}</motion.div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -224,6 +300,21 @@ export function CodeBlock({ code = CODE, file = "app.py", highlight = ["base_url
         ))}
       </pre>
     </div>
+  );
+}
+
+/** The name, set in a variable font that swells toward the cursor. */
+export function Wordmark() {
+  const reduce = useReducedMotion();
+  return (
+    <section aria-hidden className="overflow-hidden border-t border-line px-5 pb-6 pt-14">
+      <div className="mx-auto h-[clamp(80px,17vw,230px)] w-[86%] max-w-[1200px]">
+        {reduce ? <p className="text-[15vw] font-semibold leading-none tracking-[-0.05em]">NEUROROUTE</p> : (
+          <TextPressure text="NEUROROUTE" fontFamily="Roboto Flex Variable" fontUrl="data:text/css," width weight italic={false} flex scale={false} idle="wave" idleSpeed={0.6}
+            textColor="var(--fg)" pressureColor="var(--accent)" minFontSize={48} />
+        )}
+      </div>
+    </section>
   );
 }
 

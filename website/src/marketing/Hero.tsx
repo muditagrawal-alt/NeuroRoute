@@ -1,8 +1,8 @@
 import { ArrowRight } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import PathwayGraph from "../components/PathwayGraph";
-import DotGrid from "../components/reactbits/DotGrid";
+import Dither from "../components/reactbits/Dither";
 import SplitText from "../components/reactbits/SplitText";
 import TextType from "../components/reactbits/TextType";
 import { Container, cx, LinkButton } from "../components/ui";
@@ -67,33 +67,50 @@ export default function Hero() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const reduce = useReducedMotion();
+  const ref = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  // The headline drifts up and thins out while the wave field lags behind: three depths, one scroll.
+  const headY = useTransform(scrollYProgress, [0, 1], [0, -140]);
+  const headOpacity = useTransform(scrollYProgress, [0, 0.55], [1, 0]);
+  const fieldY = useTransform(scrollYProgress, [0, 1], [0, 120]);
+  const demoY = useTransform(scrollYProgress, [0, 1], [0, -60]);
+  const dark = theme === "dark";
   return (
-    <section className="relative overflow-hidden border-b border-line">
-      <div aria-hidden className="absolute inset-0 opacity-70">
-        <DotGrid dotSize={2} gap={26} baseColor={theme === "dark" ? "#2a2a27" : "#cfcfc9"} activeColor={theme === "dark" ? "#ff6b3d" : "#e8551f"}
-          proximity={130} glow={0} fade={0} paused={!!reduce} />
-      </div>
-      <Container className="relative grid grid-cols-1 min-h-[calc(100dvh-4rem)] items-center gap-12 py-16 lg:grid-cols-12 lg:gap-10 lg:py-20">
-        <div className="lg:col-span-6">
-          <p className="mb-5 font-mono text-xs uppercase tracking-[0.14em] text-accent-text">Inference gateway</p>
+    <section ref={ref} className="relative overflow-hidden border-b border-line">
+      <Container className="relative pb-0 pt-16 lg:pt-20">
+        <motion.div style={reduce ? undefined : { y: headY, opacity: headOpacity }}>
+          <p className="mb-6 font-mono text-xs uppercase tracking-[0.14em] text-accent-text">Inference gateway</p>
           <h1 className="sr-only">Stop sending every request to your biggest model.</h1>
-          <div aria-hidden className="text-[clamp(2.2rem,3.7vw,3.3rem)] font-semibold leading-[1.03] tracking-[-0.035em]">
-            <SplitText text="Stop sending every request to your biggest model." splitType="words" delay={45} duration={0.7} ease="power3.out"
-              from={{ opacity: 0, y: 28 }} to={{ opacity: 1, y: 0 }} textAlign="left" tag="p" trigger="load" />
+          <div aria-hidden className="text-[clamp(2.5rem,6.3vw,6rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
+            <SplitText text="Stop sending every request to your biggest model." splitType="chars" delay={14} duration={0.9} ease="power4.out"
+              from={{ opacity: 0, y: 70, rotateX: -70 }} to={{ opacity: 1, y: 0, rotateX: 0 }} textAlign="left" tag="p" trigger="load" />
           </div>
-          <motion.p initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.6 }}
-            className="mt-6 max-w-[46ch] text-lg leading-relaxed text-muted">
-            NeuroRoute plans a pathway for each request, checks the answer, and escalates only when it pays off. One line to adopt.
-          </motion.p>
-          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75, duration: 0.6 }} className="mt-9 flex flex-wrap gap-3">
-            <LinkButton to={user ? "/app" : "/signup"} size="lg">{user ? "Open console" : "Start free"} <ArrowRight size={16} weight="bold" /></LinkButton>
-            <LinkButton to="/benchmarks" variant="secondary" size="lg">See the benchmarks</LinkButton>
-          </motion.div>
-        </div>
-        <motion.div className="lg:col-span-6" initial={reduce ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}>
-          <LiveDemo />
+          <div className="mt-8 grid grid-cols-1 items-end gap-6 md:grid-cols-12">
+            <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.7 }}
+              className="max-w-[46ch] text-lg leading-relaxed text-muted md:col-span-6">
+              NeuroRoute plans a pathway for each request, checks the answer, and escalates only when it pays off. One line to adopt.
+            </motion.p>
+            <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.05, duration: 0.7 }} className="flex flex-wrap gap-3 md:col-span-6 md:justify-end">
+              <LinkButton to={user ? "/app" : "/signup"} size="lg">{user ? "Open console" : "Start free"} <ArrowRight size={16} weight="bold" /></LinkButton>
+              <LinkButton to="/benchmarks" variant="secondary" size="lg">See the benchmarks</LinkButton>
+            </motion.div>
+          </div>
         </motion.div>
       </Container>
+      {/* A field of dithered waves: many possible paths, rendered in two flat colours. The demo sits on it. */}
+      <div className="relative mt-14">
+        <motion.div aria-hidden className="absolute inset-x-0 -top-10 bottom-[-120px]" style={reduce ? undefined : { y: fieldY }}>
+          <Dither waveColor={dark ? "#ff6b3d" : "#e8551f"} backgroundColor={dark ? "#0b0b0a" : "#f7f7f5"} colorNum={4} pixelSize={3}
+            palette={dark ? ["#0b0b0a", "#3a1a0e", "#a8431c", "#ff6b3d"] : ["#f7f7f5", "#f6d9cc", "#f0a685", "#e8551f"]}
+            waveSpeed={0.035} waveFrequency={2.6} waveAmplitude={0.34} enableMouseInteraction mouseRadius={0.9} disableAnimation={!!reduce} />
+        </motion.div>
+        <Container className="relative pb-20 pt-14 md:pb-28 md:pt-20">
+          <motion.div className="mx-auto max-w-4xl" style={reduce ? undefined : { y: demoY }}
+            initial={reduce ? false : { opacity: 0, y: 60, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.5, duration: 1, ease: [0.16, 1, 0.3, 1] }}>
+            <LiveDemo />
+          </motion.div>
+        </Container>
+      </div>
     </section>
   );
 }
