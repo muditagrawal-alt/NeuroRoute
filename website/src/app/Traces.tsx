@@ -22,7 +22,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Overlay className="overlay-in fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content className="fixed inset-y-0 right-0 z-50 w-[min(920px,100vw)] overflow-y-auto border-l border-line-strong bg-bg" aria-describedby={undefined}>
           <div className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-line bg-bg px-6">
             <Dialog.Title className="font-mono text-sm">{id}</Dialog.Title>
@@ -48,8 +48,9 @@ export default function Traces() {
   const [q, setQ] = useState(""), [query, setQuery] = useState("");
   const [tier, setTier] = useState(""), [risk, setRisk] = useState(""), [outcome, setOutcome] = useState("");
   const [page, setPage] = useState(0);
+  const account = params.get("user") ?? "";
   useEffect(() => { const t = setTimeout(() => { setQuery(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
-  const qs = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE), ...(tier && { tier }), ...(risk && { risk }), ...(outcome && { terminated: outcome }), ...(query && { q: query }) });
+  const qs = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE), ...(tier && { tier }), ...(risk && { risk }), ...(outcome && { terminated: outcome }), ...(query && { q: query }), ...(account && { user_id: account }) });
   const { data, error, loading, reload } = useApi<{ data: TraceRow[]; total: number }>(`/v1/traces?${qs}`);
   const open = params.get("id");
   const filtered = !!(tier || risk || outcome || query);
@@ -63,6 +64,7 @@ export default function Traces() {
           <div className="relative min-w-[220px] flex-1"><MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><label htmlFor="q" className="sr-only">Search prompts</label><Input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search prompts" className="h-9 pl-9" /></div>
           <Select label="Tier" value={tier} onChange={(v) => { setTier(v); setPage(0); }} options={[["", "any"], ["T0", "T0"], ["T1", "T1"], ["T2", "T2"], ["T3", "T3"], ["V", "V"]]} />
           <Select label="Risk" value={risk} onChange={(v) => { setRisk(v); setPage(0); }} options={[["", "any"], ["low", "low"], ["elevated", "elevated"], ["high", "high"], ["blocked", "blocked"]]} />
+          {account && <button type="button" onClick={() => { params.delete("user"); params.delete("who"); setParams(params, { replace: true }); setPage(0); }} className="press inline-flex h-9 items-center gap-2 rounded-md border border-accent/50 px-3 text-sm text-accent-text">Account: {params.get("who") ?? `#${account}`} <span aria-hidden>×</span><span className="sr-only">Clear account filter</span></button>}
           <Select label="Outcome" value={outcome} onChange={(v) => { setOutcome(v); setPage(0); }} options={[["", "any"], ...Object.entries(STOP_LABEL).map(([k, v]) => [k, v.replace("Stopped: ", "")] as [string, string])]} />
         </div>
         {error ? <p role="alert" className="p-5 text-sm text-danger">{error}</p> : loading && !data ? <div className="grid gap-3 p-5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-5" />)}</div> : !data?.data.length ? (
@@ -71,9 +73,9 @@ export default function Traces() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-sm">
               <thead><tr className="text-xs text-muted">{["When", "Prompt", "Tier", "Risk", "Outcome", "Latency", "Cost"].map((h, i) => <th key={h} className={`px-5 py-2.5 font-normal ${i >= 5 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-              <tbody>
+              <tbody className="rows">
                 {data.data.map((t) => (
-                  <tr key={t.id} tabIndex={0} onClick={() => setParams({ id: t.id })} onKeyDown={(e) => e.key === "Enter" && setParams({ id: t.id })} className="cursor-pointer border-t border-line hover:bg-surface-2 focus-visible:bg-surface-2">
+                  <tr key={t.id} tabIndex={0} onClick={() => setParams((p) => { p.set("id", t.id); return p; })} onKeyDown={(e) => e.key === "Enter" && setParams((p) => { p.set("id", t.id); return p; })} className="cursor-pointer border-t border-line hover:bg-surface-2 focus-visible:bg-surface-2">
                     <td className="whitespace-nowrap px-5 py-3 text-xs text-muted">{timeAgo(t.created_at)}</td>
                     <td className="max-w-[360px] truncate px-5 py-3">{t.prompt_preview}</td>
                     <td className="px-5 py-3"><TierTag tier={t.final_tier} />{t.escalations?.some((e) => !e.repair) && <span className="ml-2 font-mono text-xs text-muted">from {t.initial_tier}</span>}</td>
@@ -94,7 +96,7 @@ export default function Traces() {
           </div>
         )}
       </Panel>
-      {open && <Detail id={open} onClose={() => setParams({})} />}
+      {open && <Detail id={open} onClose={() => setParams((p) => { p.delete("id"); return p; })} />}
     </>
   );
 }

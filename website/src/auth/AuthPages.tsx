@@ -1,5 +1,5 @@
 import { ArrowRight, Check } from "@phosphor-icons/react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button, Field, Input, Logo } from "../components/ui";
@@ -7,31 +7,55 @@ import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { headline } from "../lib/bench";
 import { fmtPct } from "../lib/format";
+import { useTheme } from "../lib/theme";
+import Waves from "../components/reactbits/Waves";
 
-function Shell({ title, sub, children, alt }: { title: string; sub: string; children: React.ReactNode; alt: React.ReactNode }) {
-  const h = headline("cloud");
+/** Lines of the background: the theme's rule colour, with the accent where the pointer bends them. */
+function Field2() {
+  const { theme } = useTheme();
+  const reduce = useReducedMotion();
+  const dark = theme === "dark";
   return (
-    <div className="grid grid-cols-1 min-h-[100dvh] lg:grid-cols-2">
-      <div className="flex flex-col px-6 py-8 sm:px-12">
-        <Link to="/" aria-label="NeuroRoute home"><Logo /></Link>
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <h1 className="text-3xl font-semibold tracking-[-0.03em]">{title}</h1>
-          <p className="mt-2 text-muted">{sub}</p>
-          <div className="mt-8">{children}</div>
-          <p className="mt-6 text-sm text-muted">{alt}</p>
-        </motion.div>
-      </div>
-      <aside className="hidden border-l border-line bg-surface lg:flex lg:flex-col lg:justify-center lg:px-16">
-        <p className="max-w-[18ch] text-4xl font-semibold leading-[1.1] tracking-[-0.03em]">Plan the pathway. Check the answer. Stop when it&rsquo;s enough.</p>
-        <ul className="mt-10 grid max-w-md gap-4">
-          {[`${fmtPct(h.quality.accuracy)} accuracy with the quality preset on our benchmark`, `${h.costCut}% lower cost per correct answer than always retrieving, using the large model and verifying`, "Every decision recorded: pathway, confidence, cost and why it stopped"].map((t) => (
-            <li key={t} className="flex gap-3 border-t border-line pt-4 text-muted"><Check size={18} weight="bold" className="mt-0.5 shrink-0 text-accent-text" />{t}</li>
-          ))}
-        </ul>
-      </aside>
+    <div aria-hidden className="fixed inset-0">
+      <Waves lineColor={dark ? "#3d3d39" : "#c9c9c3"} accentColor={dark ? "#ff6b3d" : "#e8551f"} backgroundColor="transparent"
+        spacing={14} lineWidth={1.1} amplitude={38} rotation={-18} speed={0.6} mouseRadius={220} paused={!!reduce} intro={!reduce} />
     </div>
   );
 }
+
+function Shell({ title, sub, children, alt }: { title: string; sub: string; children: React.ReactNode; alt: React.ReactNode }) {
+  const h = headline("cloud");
+  const points = [`${fmtPct(h.quality.accuracy)} accuracy with the quality preset on our benchmark`, `${h.costCut}% lower cost per correct answer than always retrieving, using the large model and verifying`, "Every decision recorded: pathway, confidence, cost and why it stopped"];
+  return (
+    <div className="relative min-h-[100dvh] overflow-hidden">
+      <Field2 />
+      <div className="relative grid min-h-[100dvh] grid-cols-1 lg:grid-cols-[minmax(0,520px)_1fr]">
+        <div className="flex flex-col p-4 sm:p-6">
+          <motion.div initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-1 flex-col rounded-xl border border-line-strong bg-surface px-6 py-7 shadow-[0_24px_60px_rgb(0_0_0/0.18)] sm:px-10">
+            <Link to="/" aria-label="NeuroRoute home" className="group self-start rounded-md"><Logo /></Link>
+            <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } } }} className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+              <motion.h1 variants={RISE} className="text-3xl font-semibold tracking-[-0.03em]">{title}</motion.h1>
+              <motion.p variants={RISE} className="mt-2 text-muted">{sub}</motion.p>
+              <motion.div variants={RISE} className="mt-8">{children}</motion.div>
+              <motion.p variants={RISE} className="mt-6 text-sm text-muted">{alt}</motion.p>
+            </motion.div>
+          </motion.div>
+        </div>
+        <aside className="pointer-events-none hidden flex-col justify-center px-16 lg:flex">
+          <motion.p initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.3, ease: [0.16, 1, 0.3, 1] }} className="max-w-[16ch] text-5xl font-semibold leading-[1.05] tracking-[-0.035em]">Plan the pathway. Check the answer. Stop when it&rsquo;s enough.</motion.p>
+          <ul className="mt-10 grid max-w-md gap-3">
+            {points.map((t, i) => (
+              <motion.li key={t} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, delay: 0.55 + i * 0.12, ease: [0.16, 1, 0.3, 1] }} className="flex gap-3 rounded-lg border border-line bg-bg p-4 text-sm text-muted"><Check size={17} weight="bold" className="mt-0.5 shrink-0 text-accent-text" />{t}</motion.li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+const RISE = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } } };
 
 function useAuthForm(run: () => Promise<void>) {
   const [error, setError] = useState("");
@@ -65,11 +89,16 @@ export function Login() {
 }
 
 export function Signup() {
-  const { user, loading, signup } = useAuth();
+  const { user, loading, signup, signupOpen } = useAuth();
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState("");
   const f = useAuthForm(() => signup(name, email, password));
   if (!loading && user) return <Navigate to="/app" replace />;
   const short = password.length > 0 && password.length < 8;
+  if (!loading && !signupOpen) return (
+    <Shell title="Sign-ups are closed" sub="This deployment isn't taking new accounts right now. Ask its administrator to add you." alt={<>Already have an account? <Link to="/login" className="text-fg underline underline-offset-4">Sign in</Link></>}>
+      <Link to="/" className="text-sm underline underline-offset-4">Back to the website</Link>
+    </Shell>
+  );
   return (
     <Shell title="Create your account" sub="Free. No card." alt={<>Already have an account? <Link to="/login" className="text-fg underline underline-offset-4">Sign in</Link></>}>
       <form onSubmit={f.submit} className="grid gap-5" noValidate>

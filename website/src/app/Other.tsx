@@ -47,7 +47,7 @@ export function Providers() {
         {!health.data ? <div className="grid gap-3 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5" />)}</div> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm">
             <thead><tr className="text-xs text-muted">{["Tier", "Model", "State", "Calls today", "Last minute", "Daily limit", "Last error"].map((h) => <th key={h} className="px-5 py-2.5 font-normal">{h}</th>)}</tr></thead>
-            <tbody>{Object.entries(health.data.tiers).flatMap(([tier, models]) => models.map((mo, i) => {
+            <tbody className="rows">{Object.entries(health.data.tiers).flatMap(([tier, models]) => models.map((mo, i) => {
               const u = usage[mo.model];
               return (
                 <tr key={tier + mo.model} className={i === 0 ? "border-t border-line-strong" : "border-t border-line"}>
@@ -68,7 +68,7 @@ export function Providers() {
           {!mem.data ? <Skeleton className="h-24" /> : !m ? <p className="text-sm text-muted">Memory is disabled on this deployment.</p> : (<>
             <p className="tabular text-3xl font-semibold">{m.items.toLocaleString()}<span className="ml-2 text-sm font-normal text-muted">remembered requests</span></p>
             <table className="mt-4 w-full text-left text-sm"><thead><tr className="text-xs text-muted"><th className="pb-2 font-normal">Tier</th><th className="pb-2 font-normal">Outcomes seen</th><th className="pb-2 font-normal">Solved</th></tr></thead>
-              <tbody>{Object.entries(m.per_tier).map(([t, v]) => <tr key={t} className="border-t border-line"><td className="py-2"><TierTag tier={t} /></td><td className="py-2 font-mono text-xs">{v.observed}</td><td className="py-2 font-mono text-xs">{fmtPct(v.solve_rate)}</td></tr>)}</tbody></table>
+              <tbody className="rows">{Object.entries(m.per_tier).map(([t, v]) => <tr key={t} className="border-t border-line"><td className="py-2"><TierTag tier={t} /></td><td className="py-2 font-mono text-xs">{v.observed}</td><td className="py-2 font-mono text-xs">{fmtPct(v.solve_rate)}</td></tr>)}</tbody></table>
             <p className="mt-3 text-xs text-muted">Sources: {Object.entries(m.sources).map(([k, v]) => `${k} ${v}`).join(", ") || "none"} · embedder {m.embedder}</p>
           </>)}
         </Panel>
@@ -110,7 +110,7 @@ export function Keys() {
         {error ? <p role="alert" className="p-5 text-sm text-danger">{error}</p> : loading && !data ? <div className="grid gap-3 p-5">{[0, 1].map((i) => <Skeleton key={i} className="h-5" />)}</div> : !data?.data.length ? <Empty title="No keys yet" /> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
             <thead><tr className="text-xs text-muted">{["Name", "Key", "Created", "Last used", ""].map((h) => <th key={h} className="px-5 py-2.5 font-normal">{h}</th>)}</tr></thead>
-            <tbody>{data.data.map((k) => (
+            <tbody className="rows">{data.data.map((k) => (
               <tr key={k.id} className="border-t border-line">
                 <td className="px-5 py-3">{k.name}{k.name === "Console" && <span className="ml-2 text-xs text-muted">used by this dashboard</span>}</td>
                 <td className="px-5 py-3 font-mono text-xs">{k.prefix}…</td>
@@ -123,7 +123,7 @@ export function Keys() {
       </Panel>
       <Dialog.Root open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+          <Dialog.Overlay className="overlay-in fixed inset-0 z-50 bg-black/50" />
           <Dialog.Content className="fixed left-1/2 top-[20vh] z-50 w-[min(480px,92vw)] -translate-x-1/2 rounded-lg border border-line-strong bg-surface p-6" aria-describedby={undefined}>
             <Dialog.Title className="text-lg font-semibold">{made ? "Copy your key now" : "Create an API key"}</Dialog.Title>
             {made ? (

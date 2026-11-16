@@ -15,3 +15,4 @@ bench/results/latest-smoke*
 bench/results/latest-*-smoke*
 backend/artifacts/*.tmp.npz
 .playwright-cli/
+website/tsconfig.tsbuildinfo

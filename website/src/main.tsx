@@ -24,6 +24,7 @@ const other = () => import("./app/Other");
 const BenchmarksApp = lazy(() => other().then((m) => ({ default: m.BenchmarksApp })));
 const Providers = lazy(() => other().then((m) => ({ default: m.Providers })));
 const Keys = lazy(() => other().then((m) => ({ default: m.Keys })));
+const Admin = lazy(() => import("./app/Admin"));
 const Settings = lazy(() => other().then((m) => ({ default: m.Settings })));
 
 function NotFound() {
@@ -61,6 +62,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="providers" element={<Providers />} />
                 <Route path="keys" element={<Keys />} />
                 <Route path="settings" element={<Settings />} />
+                <Route path="admin" element={<Admin />} />
               </Route>
             </Routes>
           </Suspense>

@@ -1,23 +1,34 @@
-import { ShareNetwork } from "@phosphor-icons/react";
-import { motion, useReducedMotion } from "motion/react";
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
+import { forwardRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router";
 import { TIER_VAR } from "../lib/format";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
-export function Logo({ className = "" }: { className?: string }) {
+const ROUTE = "M9 23V9l14 14V9";
+
+/** The mark: an N drawn as one route between two nodes. It draws itself in once; hovering the mark (or any
+ *  parent with the `group` class) sends a pulse along the route to the destination node. */
+export function LogoMark({ size = 24, className = "" }: { size?: number; className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight", className)}>
-      <span className="inline-flex size-6 items-center justify-center rounded-[5px] bg-accent text-accent-ink">
-        <ShareNetwork weight="bold" size={14} aria-hidden />
-      </span>
+    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden className={cx("logo-mark shrink-0", className)}>
+      <path d={ROUTE} pathLength={1} className="logo-route" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={ROUTE} pathLength={1} className="logo-pulse" stroke="var(--accent)" strokeWidth="3.4" strokeLinejoin="round" />
+      <circle cx="23" cy="9" r="4.2" className="logo-node" fill="var(--accent)" stroke="var(--bg)" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+export function Logo({ className = "", size = 24 }: { className?: string; size?: number }) {
+  return (
+    <span className={cx("group inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight", className)}>
+      <LogoMark size={size} />
       NeuroRoute
     </span>
   );
 }
 
-const BTN = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50";
+const BTN = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50";
 const SIZES = { sm: "h-8 px-3", md: "h-10 px-4", lg: "h-12 px-6 text-[15px]" };
 const LOOKS = {
   primary: "bg-accent text-accent-ink hover:bg-accent-hover",
@@ -28,16 +39,19 @@ const LOOKS = {
 type Look = keyof typeof LOOKS;
 type Size = keyof typeof SIZES;
 
-export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Look; size?: Size }>(
+const PRESS = { type: "spring", stiffness: 700, damping: 28 } as const;
+
+/** Buttons give under the pointer: a spring press on click, a slight lift on hover. */
+export const Button = forwardRef<HTMLButtonElement, Omit<HTMLMotionProps<"button">, "children"> & { variant?: Look; size?: Size; className?: string; children?: ReactNode }>(
   function Button({ variant = "primary", size = "md", className, ...rest }, ref) {
-    return <button ref={ref} className={cx(BTN, SIZES[size], LOOKS[variant], className)} {...rest} />;
+    return <motion.button ref={ref} whileTap={{ scale: 0.95 }} whileHover={{ y: -1 }} transition={PRESS} className={cx(BTN, SIZES[size], LOOKS[variant], className)} {...rest} />;
   },
 );
 
 export function LinkButton({ to, children, variant = "primary", size = "md", className }: {
   to: string; children: ReactNode; variant?: Look; size?: Size; className?: string;
 }) {
-  const cls = cx(BTN, SIZES[size], LOOKS[variant], className);
+  const cls = cx(BTN, "press", SIZES[size], LOOKS[variant], className);
   return to.startsWith("http") || to === "/docs" ? <a href={to} className={cls}>{children}</a> : <Link to={to} className={cls}>{children}</Link>;
 }
 
