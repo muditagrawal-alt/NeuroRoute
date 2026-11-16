@@ -38,7 +38,7 @@ export default function Capabilities() {
   const pinned = !reduce;
 
   return (
-    <section aria-labelledby="cap-title" className="border-b border-line">
+    <section aria-labelledby="cap-title" >
       <div ref={wrap} className={pinned ? "lg:h-[320vh]" : ""}>
         <div className={pinned ? "lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:flex-col lg:justify-center lg:overflow-hidden" : ""}>
           <Container className="pt-20 lg:pt-0">

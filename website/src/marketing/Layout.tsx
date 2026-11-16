@@ -129,7 +129,7 @@ function Footer() {
   ];
   const rise = { hidden: reduce ? { opacity: 1 } : { opacity: 0, y: 24 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } } };
   return (
-    <footer className="bg-surface md:sticky md:bottom-0 md:z-0">
+    <footer className="bg-bg md:sticky md:bottom-0 md:z-0">
       <motion.div initial="hidden" whileInView="show" viewport={{ amount: 0.35 }} variants={{ show: { transition: { staggerChildren: 0.08 } } }}>
         <Container className="grid grid-cols-1 gap-10 pb-10 pt-16 md:grid-cols-12">
           <motion.div variants={rise} className="md:col-span-5">
@@ -199,7 +199,7 @@ export default function MarketingLayout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink">Skip to content</a>
       <Header />
       {/* The page sits above the footer and slides off it; pt-[76px] clears the floating bar. */}
-      <main id="main" className="relative z-10 border-b border-line bg-bg pt-[76px]"><Outlet /></main>
+      <main id="main" className="relative z-10 bg-bg pt-[76px]"><Outlet /></main>
       <Footer />
     </SmoothScroll>
   );

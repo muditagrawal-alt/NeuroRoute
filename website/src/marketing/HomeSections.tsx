@@ -39,7 +39,7 @@ export function Heading({ children, id, className = "" }: { children: string; id
 
 export function Providers() {
   return (
-    <section aria-label="Works with" className="border-b border-line py-8 text-muted">
+    <section aria-label="Works with" className="py-8 text-muted">
       <Container className="flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
         {LOGOS.map((l, i) => (
           <motion.span key={i} title={(l as { title?: string }).title} initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}>
@@ -55,7 +55,7 @@ export function Problem() {
   const { theme } = useTheme();
   const reduce = useReducedMotion();
   return (
-    <section aria-label="The problem" className="border-b border-line py-24 md:py-32">
+    <section aria-label="The problem" className="py-24 md:py-32">
       <Container>
         <div className="max-w-5xl">
           <ScrollReveal baseOpacity={0.12} enableBlur blurStrength={5} baseRotation={2} textClassName="!text-[clamp(1.6rem,3.2vw,2.9rem)] !leading-[1.2] !font-medium tracking-[-0.02em]">
@@ -97,7 +97,7 @@ export function Band() {
   const reduce = useReducedMotion();
   if (reduce) return null;
   return (
-    <section aria-hidden className="overflow-hidden border-b border-line py-10 text-fg">
+    <section aria-hidden className="overflow-hidden py-10 text-fg">
       <ScrollVelocity texts={["Plan the pathway", "Check the answer", "Stop when it is enough"]} velocity={70} numCopies={5} fontSize="clamp(3rem, 9vw, 8.5rem)"
         fontWeight={600} outlineAlternate skewWithVelocity={8} gap={48} separator={<span className="mx-6 inline-block size-[0.28em] translate-y-[-0.2em] bg-accent" />} className="tracking-[-0.04em]" />
     </section>
@@ -138,7 +138,7 @@ function Working() {
 
 export function Checking() {
   return (
-    <section aria-labelledby="check-title" className="border-b border-line py-24 md:py-32">
+    <section aria-labelledby="check-title" className="py-24 md:py-32">
       <Container className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
           <Heading id="check-title">It reads the working, not only the answer.</Heading>
@@ -159,7 +159,7 @@ export function Proof() {
     { v: Math.round(h.quality.accuracy * 100), pre: "", suf: "%", l: "accuracy, quality preset", d: `highest of all ${Object.keys(bench[profile].configs).length} configurations` },
   ];
   return (
-    <section aria-labelledby="proof-title" className="border-b border-line py-24 md:py-32">
+    <section aria-labelledby="proof-title" className="py-24 md:py-32">
       <Container>
         <Reveal>
           <Heading id="proof-title" className="max-w-4xl">Measured against fixed pipelines and other routing methods.</Heading>
@@ -216,7 +216,7 @@ export function Guard() {
   const reduce = useReducedMotion();
   const dark = theme === "dark";
   return (
-    <section aria-labelledby="guard-title" className="relative overflow-hidden border-b border-line">
+    <section aria-labelledby="guard-title" className="relative overflow-hidden">
       {/* A wall of flickering characters: what a router sees when prompt text tries to steer it. */}
       <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[46%] border-l border-line md:block">
         {!reduce && <LetterGlitch glitchColors={dark ? ["#3d3d39", "#ff6b3d", "#77776f"] : ["#bdbdb7", "#e8551f", "#8a8a84"]} backgroundColor={dark ? "#0b0b0a" : "#f7f7f5"}
@@ -257,9 +257,9 @@ export function ConsoleShowcase() {
       <p className="mx-auto mt-4 max-w-[58ch] text-lg leading-relaxed text-muted">Savings against always using the large model, live traffic, the pathway and reasons behind every request, provider quotas, and your API keys.</p>
     </>
   );
-  if (reduce) return <section aria-labelledby="console-title" className="border-b border-line py-24"><Container className="text-center">{copy}<div className="mt-12">{img}</div></Container></section>;
+  if (reduce) return <section aria-labelledby="console-title" className="py-24"><Container className="text-center">{copy}<div className="mt-12">{img}</div></Container></section>;
   return (
-    <section aria-labelledby="console-title" className="border-b border-line">
+    <section aria-labelledby="console-title" >
       <div ref={ref} className="relative h-[240vh]">
         <div className="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col items-center justify-center overflow-hidden">
           <motion.div className="absolute inset-x-0 top-[9%] px-5 text-center" style={{ opacity: titleOpacity, y: titleY }}>{copy}</motion.div>
@@ -307,7 +307,7 @@ export function CodeBlock({ code = CODE, file = "app.py", highlight = ["base_url
 export function Wordmark() {
   const reduce = useReducedMotion();
   return (
-    <section aria-hidden className="overflow-hidden border-t border-line px-5 pb-6 pt-14">
+    <section aria-hidden className="overflow-hidden px-5 pb-6 pt-14">
       <div className="mx-auto h-[clamp(80px,17vw,230px)] w-[86%] max-w-[1200px]">
         {reduce ? <p className="text-[15vw] font-semibold leading-none tracking-[-0.05em]">NEUROROUTE</p> : (
           <TextPressure text="NEUROROUTE" fontFamily="Roboto Flex Variable" fontUrl="data:text/css," width weight italic={false} flex scale={false} idle="wave" idleSpeed={0.6}

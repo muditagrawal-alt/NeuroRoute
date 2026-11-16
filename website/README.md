@@ -30,6 +30,9 @@ Set `VITE_GITHUB_URL` at build time to show GitHub links.
   returns on the way up. Underlined tabs, 6 px controls and 12 px panels; only on/off switches are pill-shaped.
 - The logo is `LogoMark` in `src/components/ui.tsx`: a request routed to one of two destinations on an accent tile.
   A packet keeps travelling the chosen lane. `node scripts/favicon.mjs` writes the still version to `public/favicon.svg`.
+- Sections on the website have no dividing rules: the page reads as one continuous scroll.
+- New accounts get a guided tour of the console (`src/app/Tour.tsx`): a spotlight moves between the real controls.
+  It runs once, and can be replayed from the account menu or the command palette.
 - Console shell: a floating sidebar that collapses to an icon rail from the logo (or ⌘B), on a React Bits DotGrid that
   reacts to the pointer; React Bits ClickSpark throws sparks on every click. Both stop under reduced motion.
 - Tier colours (T0 to T3) were checked for colour-blind separation in both themes with the data-viz palette validator.
@@ -50,4 +53,5 @@ Set `VITE_GITHUB_URL` at build time to show GitHub links.
 | Arithmetic | DecryptedText | A real wrong sum is struck out and the right total decodes in |
 | Attacks | LetterGlitch, ScrambledText | A wall of flickering characters; steering phrases are struck out, prompt text scrambles under the cursor |
 | Console | Motion sticky scene | The console screenshot swings up from the floor in 3D |
+| Try it | (plain form) | A real request with no account, shown only when the gateway sets `PUBLIC_DEMO_KEY` |
 | Close | TextPressure | The wordmark in a variable font that swells toward the cursor |

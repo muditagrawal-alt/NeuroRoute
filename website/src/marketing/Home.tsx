@@ -2,6 +2,7 @@ import Capabilities from "./Capabilities";
 import Hero from "./Hero";
 import { Adopt, Band, Checking, ConsoleShowcase, Guard, Problem, Proof, Providers, Wordmark } from "./HomeSections";
 import Story from "./Story";
+import TryLive from "./TryLive";
 
 export default function Home() {
   return (
@@ -16,6 +17,7 @@ export default function Home() {
       <Proof />
       <Guard />
       <ConsoleShowcase />
+      <TryLive />
       <Adopt />
       <Wordmark />
     </>

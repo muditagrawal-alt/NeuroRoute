@@ -10,7 +10,7 @@ import { CodeBlock } from "./HomeSections";
 
 function PageHero({ kicker, title, children }: { kicker: string; title: string; children: ReactNode }) {
   return (
-    <section className="border-b border-line">
+    <section >
       <Container className="py-20 md:py-28">
         <p className="font-mono text-xs uppercase tracking-[0.14em] text-accent-text">{kicker}</p>
         <h1 className="sr-only">{title}</h1>
@@ -25,7 +25,7 @@ function PageHero({ kicker, title, children }: { kicker: string; title: string; 
 
 function Block({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
   return (
-    <section className="border-b border-line py-16 md:py-20">
+    <section className="py-16 md:py-20">
       <Container className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <Reveal className="lg:col-span-4">
           <h2 className="text-2xl font-semibold tracking-[-0.02em]">{title}</h2>
@@ -108,7 +108,7 @@ export function Benchmarks() {
       <PageHero kicker="Benchmarks" title="The numbers, the method, and where we lose.">
         {run.items} tasks, automatic graders, the same models and cached outputs for every configuration. Compared with fixed pipelines and with two published routing approaches.
       </PageHero>
-      <section className="border-b border-line py-14">
+      <section className="py-14">
         <Container>
           <div className="max-w-md"><Tabs label="Benchmark run" value={profile} onChange={setProfile} items={[{ id: "cloud", label: "Free cloud tiers" }, { id: "local", label: "Local models" }]} /></div>
           <p className="mt-3 text-sm text-muted">{RUN_NOTE[profile]} Run on {new Date(run.created).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.</p>

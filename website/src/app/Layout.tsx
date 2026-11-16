@@ -1,5 +1,5 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Books, CaretUpDown, Flask, Gauge, GearSix, House, Key, ListMagnifyingGlass, MagnifyingGlass, Moon, Plugs, Scales, ShieldCheck, SidebarSimple, SignOut, Sun, TerminalWindow, type Icon } from "@phosphor-icons/react";
+import { Books, CaretUpDown, Compass, Flask, Gauge, GearSix, House, Key, ListMagnifyingGlass, MagnifyingGlass, Moon, Plugs, Scales, ShieldCheck, SidebarSimple, SignOut, Sun, TerminalWindow, type Icon } from "@phosphor-icons/react";
 import { Command } from "cmdk";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { cx, LogoMark } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { LiveProvider, useLive } from "./live";
+import Tour, { tourSeen } from "./Tour";
 
 interface NavItem { to: string; label: string; icon: Icon; end?: boolean; admin?: boolean }
 const GROUPS: { title: string; items: NavItem[] }[] = [
@@ -42,7 +43,7 @@ const SPRING = { type: "spring", stiffness: 420, damping: 38 } as const;
 const MENU = "z-50 w-60 rounded-xl border border-line-strong bg-surface p-1 text-sm shadow-[0_16px_40px_rgb(0_0_0/0.25)]";
 const MENU_ITEM = "flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-surface-2";
 
-function Palette({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+function Palette({ open, setOpen, onTour }: { open: boolean; setOpen: (v: boolean) => void; onTour: () => void }) {
   const nav = useNavigate();
   const groups = useNav();
   const { toggle } = useTheme();
@@ -64,6 +65,7 @@ function Palette({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => vo
         <Command.Group heading="Actions" className={heading}>
           <Command.Item onSelect={() => { toggle(); setOpen(false); }} className={item}><Moon size={16} className="text-muted" />Switch theme</Command.Item>
           <Command.Item onSelect={() => go("/app/keys?new=1")} className={item}><Key size={16} className="text-muted" />Create an API key</Command.Item>
+          <Command.Item onSelect={() => { setOpen(false); onTour(); }} className={item}><Compass size={16} className="text-muted" />Take the tour</Command.Item>
           <Command.Item onSelect={() => go("/developers")} className={item}><Flask size={16} className="text-muted" />Open the quickstart</Command.Item>
         </Command.Group>
       </Command.List>
@@ -91,7 +93,7 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
         <span className="hidden items-center gap-2 px-2 font-mono text-xs text-muted sm:inline-flex" title={connected ? "Receiving live events" : "Reconnecting to the event stream"}>
           <span className={cx("size-1.5 rounded-full", connected ? "bg-ok" : "bg-warn pulse")} />{profile ?? "…"} · {connected ? "live" : "reconnecting"}
         </span>
-        <button type="button" onClick={onSearch} className="press hidden h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-2 sm:inline-flex">
+        <button type="button" onClick={onSearch} data-tour="search" className="press hidden h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-2 sm:inline-flex">
           <MagnifyingGlass size={15} /> Search <kbd className="ml-3 font-mono text-[11px]">⌘K</kbd>
         </button>
         <button type="button" onClick={toggle} aria-label="Switch theme" className="press inline-flex size-9 items-center justify-center overflow-hidden rounded-xl text-muted hover:bg-surface-2 hover:text-fg">
@@ -122,7 +124,7 @@ function NavList({ collapsed, onGo, id }: { collapsed: boolean; onGo?: () => voi
               const i = n++;
               return (
                 <motion.div key={item.to} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.035 * i, duration: 0.3, ease: [0.16, 1, 0.3, 1] }}>
-                  <NavLink to={item.to} end={item.end} onClick={onGo} title={collapsed ? item.label : undefined} aria-label={item.label}
+                  <NavLink to={item.to} end={item.end} onClick={onGo} title={collapsed ? item.label : undefined} aria-label={item.label} data-tour={`nav-${item.label}`}
                     className={({ isActive }) => cx("group relative flex h-9 items-center gap-3 overflow-hidden whitespace-nowrap rounded-[10px] px-2.5 text-sm transition-colors", isActive ? "text-fg" : "text-muted hover:text-fg")}>
                     {({ isActive }) => (<>
                       {isActive && <motion.span layoutId={`${id}-bg`} className="absolute inset-0 rounded-[10px] bg-surface-2" transition={SPRING} />}
@@ -143,7 +145,7 @@ function NavList({ collapsed, onGo, id }: { collapsed: boolean; onGo?: () => voi
 }
 
 /** The signed-in account at the foot of the sidebar; opens the account menu. */
-function AccountCard({ collapsed }: { collapsed: boolean }) {
+function AccountCard({ collapsed, onTour }: { collapsed: boolean; onTour: () => void }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   if (!user) return null;
@@ -160,6 +162,7 @@ function AccountCard({ collapsed }: { collapsed: boolean }) {
         <Dropdown.Content side="top" align="start" sideOffset={8} className={MENU}>
           <div className="border-b border-line px-3 py-2.5"><p className="truncate font-medium">{user.name}</p><p className="truncate text-muted">{user.email}</p></div>
           <Dropdown.Item onSelect={() => nav("/app/settings")} className={cx(MENU_ITEM, "mt-1")}><GearSix size={15} /> Settings</Dropdown.Item>
+          <Dropdown.Item onSelect={onTour} className={MENU_ITEM}><Compass size={15} /> Take the tour</Dropdown.Item>
           <Dropdown.Item onSelect={() => nav("/")} className={MENU_ITEM}><House size={15} /> Website</Dropdown.Item>
           <Dropdown.Item onSelect={async () => { await logout(); nav("/"); }} className={MENU_ITEM}><SignOut size={15} /> Sign out</Dropdown.Item>
         </Dropdown.Content>
@@ -184,6 +187,10 @@ export default function AppLayout() {
   const location = useLocation();
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [tour, setTour] = useState(false);
+  const signedIn = !!user;
+  // First visit: start the tour once the console has settled.
+  useEffect(() => { if (!signedIn || tourSeen()) return; const t = setTimeout(() => setTour(true), 900); return () => clearTimeout(t); }, [signedIn]);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("nr-sidebar") === "collapsed"; } catch { return false; } });
   const toggleSidebar = () => setCollapsed((v) => { try { localStorage.setItem("nr-sidebar", v ? "open" : "collapsed"); } catch { /* private window */ } return !v; });
   useEffect(() => {
@@ -212,13 +219,13 @@ export default function AppLayout() {
       <ClickSpark sparkColor={accent} sparkSize={9} sparkRadius={20} sparkCount={8} duration={420} disabled={!!reduce}>
         <div className="relative z-[2] flex min-h-[100dvh]">
           <motion.aside initial={false} animate={{ width: collapsed ? 66 : 240 }} transition={SPRING} className="sticky top-3 m-3 mr-0 hidden h-[calc(100dvh-24px)] shrink-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:flex">
-            <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
+            <button type="button" onClick={toggleSidebar} data-tour="logo" aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
               className="group flex h-14 w-full shrink-0 items-center gap-2.5 whitespace-nowrap px-[18px] text-left text-[15px] font-semibold tracking-tight outline-none">
               <motion.span whileTap={{ scale: 0.82, rotate: -14 }} transition={{ type: "spring", stiffness: 600, damping: 18 }} className="inline-flex"><LogoMark size={28} /></motion.span>
               <motion.span animate={{ opacity: collapsed ? 0 : 1, x: collapsed ? -6 : 0 }} transition={{ duration: 0.18 }} className="flex flex-1 items-center justify-between">NeuroRoute<SidebarSimple size={16} className="text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" /></motion.span>
             </button>
             <NavList collapsed={collapsed} id="side" />
-            <AccountCard collapsed={collapsed} />
+            <AccountCard collapsed={collapsed} onTour={() => setTour(true)} />
           </motion.aside>
           <AnimatePresence>
             {drawer && (<>
@@ -226,7 +233,7 @@ export default function AppLayout() {
               <motion.aside key="drawer" initial={{ x: "-110%" }} animate={{ x: 0 }} exit={{ x: "-110%" }} transition={SPRING} className="fixed inset-y-3 left-3 z-50 flex w-[260px] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface lg:hidden">
                 <button type="button" onClick={() => setDrawer(false)} aria-label="Close navigation" className="group flex h-14 shrink-0 items-center gap-2.5 px-[18px] text-[15px] font-semibold tracking-tight"><LogoMark size={28} /> NeuroRoute</button>
                 <NavList collapsed={false} id="drawer" onGo={() => setDrawer(false)} />
-                <AccountCard collapsed={false} />
+                <AccountCard collapsed={false} onTour={() => { setDrawer(false); setTour(true); }} />
               </motion.aside>
             </>)}
           </AnimatePresence>
@@ -240,7 +247,8 @@ export default function AppLayout() {
           </div>
         </div>
       </ClickSpark>
-      <Palette open={palette} setOpen={setPalette} />
+      <Palette open={palette} setOpen={setPalette} onTour={() => setTour(true)} />
+      <Tour open={tour} onClose={() => setTour(false)} />
       <Toaster theme={theme} position="bottom-right" toastOptions={{ style: { borderRadius: 12, border: "1px solid var(--line-strong)", background: "var(--surface)", color: "var(--fg)", boxShadow: "none" } }} />
     </LiveProvider>
   );

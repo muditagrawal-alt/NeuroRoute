@@ -114,7 +114,7 @@ export default function Story() {
   });
 
   return (
-    <section id="how" aria-labelledby="story-title" className="border-b border-line">
+    <section id="how" aria-labelledby="story-title" >
       {/* Desktop: sticky stage driven by scroll progress */}
       <div ref={ref} className="relative hidden lg:block" style={{ height: `${STEPS.length * 85}vh` }}>
         <div className="sticky top-16 flex h-[calc(100dvh-4rem)] items-center">

@@ -76,7 +76,7 @@ export default function Hero() {
   const demoY = useTransform(scrollYProgress, [0, 1], [0, -60]);
   const dark = theme === "dark";
   return (
-    <section ref={ref} className="relative overflow-hidden border-b border-line">
+    <section ref={ref} className="relative overflow-hidden">
       <Container className="relative pb-0 pt-16 lg:pt-20">
         <motion.div style={reduce ? undefined : { y: headY, opacity: headOpacity }}>
           <p className="mb-6 font-mono text-xs uppercase tracking-[0.14em] text-accent-text">Inference gateway</p>
