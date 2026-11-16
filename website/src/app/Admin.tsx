@@ -4,13 +4,14 @@ import { DotsThree, MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Button, cx, Empty, Field, Input, Panel, Skeleton, Switch, Tag } from "../components/ui";
+import { Avatar, Button, cx, Empty, Field, Input, Panel, Skeleton, Switch, Tag } from "../components/ui";
 import { api } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import { PageTitle } from "./Layout";
 import { useApi } from "./live";
 
 interface Account {
+  avatar?: string | null;
   id: number; email: string; name: string; role: "admin" | "member"; disabled: boolean; created_at: string;
   owner: boolean; you: boolean; keys: number; requests: number; requests_24h: number; last_active: string | null;
 }
@@ -85,7 +86,7 @@ export default function Admin() {
                   const locked = u.you || u.owner;
                   return (
                     <tr key={u.id} className="border-t border-line">
-                      <td className="px-5 py-3"><p className="font-medium">{u.name}{u.you && <span className="ml-2 text-xs font-normal text-muted">you</span>}</p><p className="text-muted">{u.email}</p></td>
+                      <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar user={u} size={32} /><div><p className="font-medium">{u.name}{u.you && <span className="ml-2 text-xs font-normal text-muted">you</span>}</p><p className="text-muted">{u.email}</p></div></div></td>
                       <td className="px-5 py-3">{u.owner ? <Tag tone="accent">Owner</Tag> : u.role === "admin" ? <Tag tone="accent">Admin</Tag> : <Tag>Member</Tag>}</td>
                       <td className="px-5 py-3">{u.disabled ? <Tag tone="danger">Suspended</Tag> : <Tag tone="ok">Active</Tag>}</td>
                       <td className="tabular px-5 py-3">{u.keys}</td>

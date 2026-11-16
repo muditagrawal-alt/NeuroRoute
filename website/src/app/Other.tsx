@@ -3,7 +3,7 @@ import { Check, Copy, Plus, Trash } from "@phosphor-icons/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { Button, Empty, Field, Input, Panel, Skeleton, Switch, Tag, TierTag } from "../components/ui";
+import { Avatar, Button, Empty, Field, Input, Panel, Skeleton, Switch, Tag, TierTag } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { fmtPct, TIER_NAME, timeAgo } from "../lib/format";
@@ -133,12 +133,12 @@ export function Settings() {
   const nav = useNavigate();
   const me = useApi<{ limits: { per_minute: number; per_day: number } }>("/auth/me");
   if (!user) return null;
-  const rows: [string, React.ReactNode][] = [["Name", user.name], ["Email", user.email], ["Role", user.role === "admin" ? "Admin: sees all traffic on this deployment" : "Member: sees its own traffic"], ["Member since", new Date(user.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })]];
+  const rows: [string, React.ReactNode][] = [["Picture", <span className="inline-flex items-center gap-3"><Avatar user={user} size={36} /><span className="text-muted">From <a href="https://gravatar.com" target="_blank" rel="noreferrer" className="underline underline-offset-4">Gravatar</a> for your email</span></span>], ["Name", user.name], ["Email", user.email], ["Role", user.role === "admin" ? "Admin: sees all traffic on this deployment" : "Member: sees its own traffic"], ["Member since", new Date(user.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })]];
   return (
     <>
       <PageTitle title="Settings" />
-      <div className="stagger grid max-w-2xl gap-5">
-        <Panel title="Account"><dl className="grid gap-4 text-sm">{rows.map(([k, v]) => <div key={k} className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">{k}</dt><dd>{v}</dd></div>)}</dl></Panel>
+      <div className="stagger grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Panel title="Account"><dl className="grid gap-4 text-sm">{rows.map(([k, v]) => <div key={k} className="grid grid-cols-[9rem_1fr] items-center"><dt className="text-muted">{k}</dt><dd>{v}</dd></div>)}</dl></Panel>
         <Panel title="Deployment"><dl className="grid gap-4 text-sm">
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Model profile</dt><dd className="font-mono">{profile}</dd></div>
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Your limits</dt><dd>{user.role === "admin" ? "Not limited (admin)" : me.data ? `${me.data.limits.per_minute || "unlimited"} requests a minute, ${me.data.limits.per_day || "unlimited"} a day` : "…"}</dd></div>

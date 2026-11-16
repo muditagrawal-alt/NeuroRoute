@@ -21,7 +21,7 @@ const DONE_KEY = "nr-tour-done";
 export const tourSeen = () => { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return true; } };
 
 type Box = { top: number; left: number; width: number; height: number };
-const CARD_W = 340;
+const CARD_W = 360;
 
 /** A guided tour of the console: a spotlight moves between the real controls while a card explains each one.
  *  Steps whose control isn't on screen (the sidebar on a phone) are shown as a centred card. */
@@ -83,16 +83,16 @@ export default function Tour({ open, onClose }: { open: boolean; onClose: () => 
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={i} initial={reduce ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={reduce ? undefined : { opacity: 0, x: -12 }} transition={{ duration: 0.18 }}>
                 {i === 0 && <LogoMark size={36} className="mb-4" />}
-                <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">{i + 1} of {STEPS.length}</p>
+                <p className="text-xs text-muted">Step {i + 1} of {STEPS.length}</p>
                 <h2 className="mt-1 pr-6 text-lg font-semibold tracking-[-0.01em]">{step.title}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
               </motion.div>
             </AnimatePresence>
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <div className="flex gap-1" aria-hidden>
-                {STEPS.map((_, k) => <motion.span key={k} animate={{ width: k === i ? 16 : 5, backgroundColor: k === i ? "var(--accent)" : "var(--line-strong)" }} className="h-[5px] rounded-full" />)}
-              </div>
-              <div className="flex gap-2">
+            <div className="mt-4 flex gap-1" aria-hidden>
+              {STEPS.map((_, k) => <motion.span key={k} animate={{ flexGrow: k === i ? 3 : 1, backgroundColor: k <= i ? "var(--accent)" : "var(--line-strong)" }} className="h-[3px] basis-0 rounded-full" />)}
+            </div>
+            <div className="mt-5 flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
                 {i > 0 && <Button variant="ghost" size="sm" onClick={() => setI(i - 1)} aria-label="Previous step"><ArrowLeft size={14} /></Button>}
                 {i === 0 && <Button variant="ghost" size="sm" onClick={() => finish()}>Skip</Button>}
                 {last ? <Button ref={nextRef} size="sm" onClick={() => finish("/app/playground")}>Open the playground <ArrowRight size={14} weight="bold" /></Button>

@@ -33,6 +33,10 @@ Set `VITE_GITHUB_URL` at build time to show GitHub links.
 - Sections on the website have no dividing rules: the page reads as one continuous scroll.
 - New accounts get a guided tour of the console (`src/app/Tour.tsx`): a spotlight moves between the real controls.
   It runs once, and can be replayed from the account menu or the command palette.
+- Hop, the cat in the corner of the website (`src/marketing/cat/`), answers free-form questions about the product
+  with no model and no API: `engine.ts` is a small BM25 search (synonyms, typo tolerance, follow-ups, an off-topic
+  guard) over the facts in `kb.ts`. To teach it something, add a fact there. It loads only when opened.
+- Profile pictures come from Gravatar by a hash of the account email, with the initial as fallback.
 - Console shell: a floating sidebar that collapses to an icon rail from the logo (or ⌘B), on a React Bits DotGrid that
   reacts to the pointer; React Bits ClickSpark throws sparks on every click. Both stop under reduced motion.
 - Tier colours (T0 to T3) were checked for colour-blind separation in both themes with the data-viz palette validator.

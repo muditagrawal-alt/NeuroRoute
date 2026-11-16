@@ -42,8 +42,7 @@ export default function TryLive() {
     <section aria-labelledby="try-title" className="py-24 md:py-32">
       <Container className="grid grid-cols-1 gap-10 lg:grid-cols-12">
         <Reveal className="lg:col-span-4">
-          <p className="font-mono text-xs uppercase tracking-[0.1em] text-accent-text">Live</p>
-          <h2 id="try-title" className="mt-3 text-4xl font-semibold tracking-[-0.03em] md:text-5xl">Try it now. No account.</h2>
+          <h2 id="try-title" className="text-4xl font-semibold tracking-[-0.03em] md:text-5xl">Try it now. No account.</h2>
           <p className="mt-5 max-w-[38ch] text-lg leading-relaxed text-muted">This sends a real request through this gateway and shows what the router decided.</p>
         </Reveal>
         <Reveal className="lg:col-span-8" delay={0.1}>

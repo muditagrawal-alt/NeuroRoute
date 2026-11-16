@@ -48,7 +48,7 @@ export default function Knowledge() {
       <PageTitle title="Knowledge" sub="Documents the gateway retrieves from when a request is about your own products, policies or data. Shared by every account on this deployment."
         action={admin ? <Button onClick={() => setOpen(true)}><Plus size={15} weight="bold" /> Add document</Button> : undefined} />
       {error && <p role="alert" className="mb-4 text-sm text-danger">{error}</p>}
-      <div className="stagger grid grid-cols-1 gap-5 xl:grid-cols-[1fr_minmax(0,460px)]">
+      <div className="stagger grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Panel title="Documents" action={data ? <span className="text-sm text-muted">{data.data.length} documents, {data.chunks} passages</span> : undefined} bodyClass="">
           {loading && !data ? <div className="grid gap-3 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5" />)}</div> : !data?.data.length ? (
             <Empty title="No documents yet">{admin ? "Add a Markdown document and the router can start retrieving from it." : "An admin can add documents here."}</Empty>

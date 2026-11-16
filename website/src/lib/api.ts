@@ -36,7 +36,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return res.json() as Promise<T>;
 }
 
-export interface User { id: number; email: string; name: string; role: "admin" | "member"; disabled?: boolean; created_at: string }
+export interface User { id: number; email: string; name: string; role: "admin" | "member"; disabled?: boolean; avatar?: string | null; created_at: string }
 export interface Step {
   kind: string; tier: string | null; provider?: string | null; model: string | null; latency_ms: number;
   tokens_in: number; tokens_out: number; shadow_cost_usd: number; attempt: number; status: string;

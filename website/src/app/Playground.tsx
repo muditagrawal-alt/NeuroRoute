@@ -126,7 +126,7 @@ export default function Playground() {
       setPath({ ...blank(), planned: true, plan: r.plan, complexity: r.complexity, risk: r.risk, initialTier: r.plan.tier });
       setDecision({ complexity: r.complexity, risk: r.risk, risk_reasons: r.risk_reasons, estimator: r.estimator, p_correct: r.p_correct, shield: r.shield, rationale: r.plan.rationale, start_tier: r.plan.tier });
       setDry(true);
-    } catch (e) { setPath(null); setError((e as Error).message); }
+    } catch (e) { setPath(null); setError(e instanceof ApiError && e.status === 503 ? "No model provider is configured on this gateway, so there is no route to plan." : (e as Error).message); }
   };
 
   const run = async () => {
@@ -171,8 +171,7 @@ export default function Playground() {
   return (
     <>
       <PageTitle title="Playground" sub="Send a request and watch the pathway being built." />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
-        <div className="grid min-w-0 gap-5">
+        <div className="stagger grid min-w-0 gap-5">
           <Panel bodyClass="">
             <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2.5">
               {SAMPLES.map(([l, t]) => <button key={l} type="button" onClick={() => setPrompt(t)} className="press shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-line-strong hover:text-fg">{l}</button>)}
@@ -224,20 +223,19 @@ export default function Playground() {
             {error ? <p role="alert" className="text-sm text-danger">{error}</p> : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
           </Panel>
 
-          {summary && answer != null && (
-            <Panel title="Answer" action={
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Panel title="Decision"><DecisionPanel d={decision} preset={preset} /></Panel>
+            <Panel title="Answer" action={summary && answer != null ? (
               <div className="flex items-center gap-1 text-sm text-muted">Was this right?
-                <button type="button" aria-label="Correct" aria-pressed={rated === "up"} onClick={() => rate(true)} className={cx("ml-2 inline-flex size-8 items-center justify-center rounded-md border border-line hover:bg-surface-2", rated === "up" && "border-ok text-ok")}><ThumbsUp size={15} /></button>
-                <button type="button" aria-label="Wrong" aria-pressed={rated === "down"} onClick={() => rate(false)} className={cx("inline-flex size-8 items-center justify-center rounded-md border border-line hover:bg-surface-2", rated === "down" && "border-danger text-danger")}><ThumbsDown size={15} /></button>
-              </div>}>
-              <Kpis s={summary} />
-              <div className="mt-5"><Answer text={answer} /></div>
+                <button type="button" aria-label="Correct" aria-pressed={rated === "up"} onClick={() => rate(true)} className={cx("press ml-2 inline-flex size-8 items-center justify-center rounded-lg border border-line hover:bg-surface-2", rated === "up" && "border-ok text-ok")}><ThumbsUp size={15} /></button>
+                <button type="button" aria-label="Wrong" aria-pressed={rated === "down"} onClick={() => rate(false)} className={cx("press inline-flex size-8 items-center justify-center rounded-lg border border-line hover:bg-surface-2", rated === "down" && "border-danger text-danger")}><ThumbsDown size={15} /></button>
+              </div>) : undefined}>
+              {summary && answer != null ? (<><Kpis s={summary} /><div className="mt-5"><Answer text={answer} /></div></>)
+                : <p className="text-sm text-muted">{running ? "Waiting for the answer." : dry ? "A plan-only run doesn't call a model, so there is no answer. Press Run to get one." : "The answer, its cost and its confidence appear here after a run."}</p>}
             </Panel>
-          )}
+          </div>
           {steps.length > 0 && <Panel title="Steps" bodyClass=""><StepsTable steps={steps} /></Panel>}
         </div>
-        <Panel title="Decision" className="self-start xl:sticky xl:top-20"><DecisionPanel d={decision} preset={preset} /></Panel>
-      </div>
     </>
   );
 }

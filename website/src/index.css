@@ -116,6 +116,18 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 .logo-mark { transition: rotate 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .logo-mark:hover, .group:hover > .logo-mark, .group:hover > * > .logo-mark, .group:focus-visible .logo-mark { rotate: -10deg; scale: 1.08; }
 
+/* Hop the cat: pupils track the pointer (set from Cat.tsx), eyes blink, ears flick on hover, and the pupils
+   drift upward while it is "thinking". */
+@keyframes cat-blink { 0%, 92%, 100% { scale: 1 1; } 95.5% { scale: 1 0.1; } }
+@keyframes cat-flick { 0%, 100% { rotate: 0deg; } 35% { rotate: -11deg; } 70% { rotate: 4deg; } }
+@keyframes cat-ponder { 0%, 100% { translate: -1.4px -1.6px; } 50% { translate: 1.4px -1.6px; } }
+.cat-eyes { transform-box: fill-box; transform-origin: center; animation: cat-blink 5.2s infinite; }
+.cat-pupils { translate: var(--look-x, 0px) var(--look-y, 0px); transition: translate 0.12s ease-out; }
+.cat-ear { transform-box: fill-box; transform-origin: 50% 100%; }
+.cat-button:hover .cat-ear-l, .cat:hover .cat-ear-l { animation: cat-flick 0.5s ease-in-out; }
+.cat-button:hover .cat-ear-r, .cat:hover .cat-ear-r { animation: cat-flick 0.5s 0.08s ease-in-out reverse; }
+.cat-thinking .cat-pupils { animation: cat-ponder 0.9s ease-in-out infinite; }
+
 /* Press feedback for links styled as buttons and for icon buttons. */
 .press { transition-property: color, background-color, border-color, scale, translate; }
 .press:hover { translate: 0 -1px; }

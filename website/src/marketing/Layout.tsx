@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth";
 import { links } from "../lib/site";
 import { SmoothScroll } from "../lib/smooth";
 import { useTheme } from "../lib/theme";
+import CatButton from "./cat/CatButton";
 
 const NAV = [
   { to: "/platform", label: "Platform" },
@@ -201,6 +202,7 @@ export default function MarketingLayout() {
       {/* The page sits above the footer and slides off it; pt-[76px] clears the floating bar. */}
       <main id="main" className="relative z-10 bg-bg pt-[76px]"><Outlet /></main>
       <Footer />
+      <CatButton />
     </SmoothScroll>
   );
 }

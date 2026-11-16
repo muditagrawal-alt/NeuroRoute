@@ -7,7 +7,7 @@ import { Navigate, NavLink, useLocation, useNavigate, useOutlet } from "react-ro
 import { Toaster } from "sonner";
 import ClickSpark from "../components/reactbits/ClickSpark";
 import DotGrid from "../components/reactbits/DotGrid";
-import { cx, LogoMark } from "../components/ui";
+import { Avatar, cx, LogoMark } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { LiveProvider, useLive } from "./live";
@@ -75,7 +75,6 @@ function Palette({ open, setOpen, onTour }: { open: boolean; setOpen: (v: boolea
 
 /** A floating bar above the page: where you are, the gateway's live state, search and theme. */
 function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void }) {
-  const { profile } = useAuth();
   const { theme, toggle } = useTheme();
   const { connected } = useLive();
   const { pathname } = useLocation();
@@ -90,9 +89,7 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
         </AnimatePresence>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="hidden items-center gap-2 px-2 font-mono text-xs text-muted sm:inline-flex" title={connected ? "Receiving live events" : "Reconnecting to the event stream"}>
-          <span className={cx("size-1.5 rounded-full", connected ? "bg-ok" : "bg-warn pulse")} />{profile ?? "…"} · {connected ? "live" : "reconnecting"}
-        </span>
+        {!connected && <span className="hidden px-2 text-xs text-muted sm:inline" role="status">Reconnecting to live updates</span>}
         <button type="button" onClick={onSearch} data-tour="search" className="press hidden h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-2 sm:inline-flex">
           <MagnifyingGlass size={15} /> Search <kbd className="ml-3 font-mono text-[11px]">⌘K</kbd>
         </button>
@@ -152,7 +149,7 @@ function AccountCard({ collapsed, onTour }: { collapsed: boolean; onTour: () => 
   return (
     <Dropdown.Root>
       <Dropdown.Trigger aria-label="Account menu" className="group m-2.5 flex items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl border border-line p-1.5 text-left text-sm outline-none transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-fg font-mono text-xs font-medium uppercase text-bg transition-transform duration-200 group-active:scale-90">{(user.name || user.email)[0]}</span>
+        <Avatar user={user} className="transition-transform duration-200 group-active:scale-90" />
         <motion.span animate={{ opacity: collapsed ? 0 : 1 }} transition={{ duration: 0.15 }} className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <span className="min-w-0"><span className="block truncate font-medium leading-tight">{user.name}</span><span className="block truncate text-xs leading-tight text-muted">{user.role === "admin" ? "Admin" : "Member"}</span></span>
           <CaretUpDown size={14} className="shrink-0 text-muted" />

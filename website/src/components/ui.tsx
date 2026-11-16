@@ -1,5 +1,5 @@
 import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
-import { forwardRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router";
 import { TIER_VAR } from "../lib/format";
 
@@ -190,4 +190,15 @@ export function Segmented<T extends string>({ value, onChange, items, label }: {
       ))}
     </div>
   );
+}
+
+/** The account's profile picture: the Gravatar registered for its email (the gateway sends only a hash of
+ *  the address), or its initial when there is none. */
+export function Avatar({ user, size = 28, className = "" }: { user: { name: string; email: string; avatar?: string | null }; size?: number; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const box = { width: size, height: size };
+  if (user.avatar && !failed) {
+    return <img src={`https://www.gravatar.com/avatar/${user.avatar}?s=${size * 3}&d=404`} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} style={box} className={cx("shrink-0 rounded-lg object-cover", className)} />;
+  }
+  return <span style={{ ...box, fontSize: Math.round(size * 0.43) }} className={cx("inline-flex shrink-0 items-center justify-center rounded-lg bg-fg font-mono font-medium uppercase text-bg", className)}>{(user.name || user.email)[0]}</span>;
 }
