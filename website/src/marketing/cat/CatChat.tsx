@@ -51,7 +51,7 @@ export default function CatChat({ onClose }: { onClose: () => void }) {
       style={{ transformOrigin: "100% 100%" }}
       className="fixed inset-x-3 bottom-3 z-50 flex h-[min(560px,calc(100dvh-24px))] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[0_24px_60px_rgb(0_0_0/0.35)] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[380px]">
       <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <Cat size={38} thinking={thinking} />
+        <Cat size={44} thinking={thinking} />
         <div className="min-w-0 flex-1"><p className="font-semibold leading-tight">Hop</p><p className="truncate text-xs text-muted">Knows NeuroRoute. Runs in your browser.</p></div>
         <button type="button" onClick={onClose} aria-label="Close chat" className="press inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"><X size={16} /></button>
       </header>

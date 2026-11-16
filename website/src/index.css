@@ -126,6 +126,11 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 .cat-ear { transform-box: fill-box; transform-origin: 50% 100%; }
 .cat-button:hover .cat-ear-l, .cat:hover .cat-ear-l { animation: cat-flick 0.5s ease-in-out; }
 .cat-button:hover .cat-ear-r, .cat:hover .cat-ear-r { animation: cat-flick 0.5s 0.08s ease-in-out reverse; }
+/* The silhouette is white, so an edge and a soft shadow keep it readable on the light theme too. */
+.cat { overflow: visible; filter: drop-shadow(0.6px 0 0 rgb(0 0 0 / 0.28)) drop-shadow(-0.6px 0 0 rgb(0 0 0 / 0.28)) drop-shadow(0 -0.6px 0 rgb(0 0 0 / 0.28)) drop-shadow(0 3px 5px rgb(0 0 0 / 0.3)); }
+@keyframes cat-tail { 0%, 100% { rotate: -5deg; } 50% { rotate: 9deg; } }
+.cat-tail { transform-box: fill-box; transform-origin: 0% 100%; animation: cat-tail 2.8s ease-in-out infinite; }
+.cat-button:hover .cat-tail { animation-duration: 0.9s; }
 .cat-thinking .cat-pupils { animation: cat-ponder 0.9s ease-in-out infinite; }
 
 /* Press feedback for links styled as buttons and for icon buttons. */

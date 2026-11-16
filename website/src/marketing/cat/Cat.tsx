@@ -20,19 +20,23 @@ export default function Cat({ size = 40, thinking = false, className = "" }: { s
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => { window.removeEventListener("pointermove", onMove); cancelAnimationFrame(frame); };
   }, []);
+  // A sitting cat in silhouette: white coat, amber eyes. `size` is its height.
   return (
-    <svg ref={ref} viewBox="0 0 48 48" width={size} height={size} fill="none" aria-hidden className={`cat shrink-0 ${thinking ? "cat-thinking" : ""} ${className}`}>
-      <path className="cat-ear cat-ear-l" d="M8 21 9.5 6.5 21 14Z" fill="var(--fg)" />
-      <path className="cat-ear cat-ear-r" d="M40 21 38.5 6.5 27 14Z" fill="var(--fg)" />
-      <path d="M12.5 17 11.8 10.5 17 14Z" fill="var(--accent)" /><path d="M35.5 17 36.2 10.5 31 14Z" fill="var(--accent)" />
-      <ellipse cx="24" cy="27" rx="17" ry="14.5" fill="var(--fg)" />
+    <svg ref={ref} viewBox="0 0 66 74" height={size} width={(size * 66) / 74} fill="none" aria-hidden className={`cat shrink-0 ${thinking ? "cat-thinking" : ""} ${className}`}>
+      <path className="cat-tail" d="M45 64c11 1.5 16-8 11.5-17.5-1.8-3.8-1-7 1.5-9" stroke="#fff" strokeWidth="6.5" strokeLinecap="round" />
+      <path d="M21 71c-4.5 0-6.5-3.5-5.5-9 2-14.5 7.5-25.5 17.5-25.5S48.5 47.5 50.5 62c1 5.5-1 9-5.5 9Z" fill="#fff" />
+      <path className="cat-ear cat-ear-l" d="M19.5 19.5 20 3.5 32 12Z" fill="#fff" />
+      <path className="cat-ear cat-ear-r" d="M46.5 19.5 46 3.5 34 12Z" fill="#fff" />
+      <path d="M22.8 15 23 8.5l5 3.6Z" fill="var(--accent)" opacity="0.85" /><path d="M43.2 15 43 8.5l-5 3.6Z" fill="var(--accent)" opacity="0.85" />
+      <ellipse cx="33" cy="25" rx="15.5" ry="13.2" fill="#fff" />
+      <path d="M28.5 70V57.5M37.5 70V57.5" stroke="#0e0e0d" strokeOpacity="0.16" strokeWidth="1.2" strokeLinecap="round" />
       <g className="cat-eyes">
-        <ellipse cx="17.5" cy="25.5" rx="3.6" ry="4.2" fill="var(--bg)" /><ellipse cx="30.5" cy="25.5" rx="3.6" ry="4.2" fill="var(--bg)" />
-        <g className="cat-pupils"><ellipse cx="17.5" cy="25.5" rx="1.5" ry="2.9" fill="var(--fg)" /><ellipse cx="30.5" cy="25.5" rx="1.5" ry="2.9" fill="var(--fg)" /></g>
+        <ellipse cx="26.8" cy="24" rx="3.1" ry="3.6" fill="var(--accent)" /><ellipse cx="39.2" cy="24" rx="3.1" ry="3.6" fill="var(--accent)" />
+        <g className="cat-pupils"><ellipse cx="26.8" cy="24" rx="1.05" ry="2.8" fill="#0e0e0d" /><ellipse cx="39.2" cy="24" rx="1.05" ry="2.8" fill="#0e0e0d" /></g>
       </g>
-      <path d="M22.4 31.2h3.2L24 33Z" fill="var(--accent)" />
-      <path d="M24 33v1.6m0 0c-1 1.5-3 1.6-4 .4m4-.4c1 1.5 3 1.6 4 .4" stroke="var(--bg)" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M3.5 28.5 10 29.5M4 33.5l6-1.2M44.5 28.5 38 29.5M44 33.5l-6-1.2" stroke="var(--fg)" strokeWidth="1" strokeLinecap="round" opacity="0.55" />
+      <path d="M31.5 29.6h3L33 31.3Z" fill="#e58a7b" />
+      <path d="M33 31.3v1.3m0 0c-.9 1.4-2.7 1.5-3.6.4m3.6-.4c.9 1.400 2.700 1.5 3.6.4" stroke="#0e0e0d" strokeOpacity="0.55" strokeWidth="0.9" strokeLinecap="round" />
+      <path d="M13 26.5l8 1.2M13.5 31.5l7.5-1M53 26.5l-8 1.2M52.5 31.5l-7.5-1" stroke="#fff" strokeWidth="0.9" strokeLinecap="round" opacity="0.9" />
     </svg>
   );
 }
