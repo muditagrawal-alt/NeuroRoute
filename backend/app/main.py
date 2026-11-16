@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import accounts, admin, chat, platform
+from app.api import accounts, admin, chat, knowledge, platform
 from app.core.auth import ensure_admin
 from app.core.config import Settings, get_settings
 from app.core.services import attach_memory_persistence, build_services
@@ -79,6 +79,7 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
     app.include_router(platform.router)
     app.include_router(accounts.router)
     app.include_router(admin.router)
+    app.include_router(knowledge.router)
     @app.get("/ui", include_in_schema=False)
     @app.get("/ui/", include_in_schema=False)
     async def old_console():  # the console moved into the web app

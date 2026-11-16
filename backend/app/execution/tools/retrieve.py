@@ -41,6 +41,27 @@ class Retriever:
         self.chunks.extend(chunks)
         self._matrix = np.vstack([self._matrix, vecs])
 
+    def replace(self, source: str, text: str | None) -> int:
+        """Swap one document's chunks (None removes it). The new index is built aside and assigned in one
+        step, so searches running in other threads never see a half-updated index."""
+        keep = [i for i, c in enumerate(self.chunks) if c.source != source]
+        new = self._chunk(source, text) if text else []
+        vecs = (self.embedder.embed([f"{c.heading}\n{c.text}" for c in new], kind="document") if new
+                else np.zeros((0, self._matrix.shape[1]), dtype=np.float32))
+        chunks, matrix = [self.chunks[i] for i in keep] + new, np.vstack([self._matrix[keep], vecs])
+        self.chunks, self._matrix = chunks, matrix
+        return len(new)
+
+    def sources(self) -> list[dict]:
+        out: dict[str, dict] = {}
+        for c in self.chunks:
+            row = out.setdefault(c.source, {"source": c.source, "chunks": 0, "chars": 0, "sections": []})
+            row["chunks"] += 1
+            row["chars"] += len(c.text)
+            if c.heading not in row["sections"]:
+                row["sections"].append(c.heading)
+        return sorted(out.values(), key=lambda r: r["source"])
+
     def _chunk(self, source: str, text: str) -> list[Chunk]:
         out, heading = [], source
         for block in re.split(r"\n(?=#{1,3} )", text):

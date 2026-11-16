@@ -162,6 +162,46 @@ class Orchestrator:
             "doesn't cover, ignore it and answer normally.\n\n"
             + "\n\n".join(sections)))
 
+    def _plan(self, f, est, risk, preset: str, opts: RouteOptions, passthrough: dict):
+        plan = build_plan(
+            f, est, risk, preset, opts, rag_threshold=self.embedder.relevance_threshold,
+            web_enabled=self.settings.nr_enable_web_search,
+            default_threshold=self.settings.nr_conf_threshold,
+            default_max_escalations=self.settings.nr_max_escalations,
+            max_llm_calls=self.settings.nr_max_llm_calls,
+            tool_use=bool(passthrough.get("tools")), structured=bool(passthrough.get("response_format")),
+            logprob_tiers={t for t in self.registry.tiers
+                           if (c := self.registry.candidates(t)) and self.registry.providers[c[0].provider].logprobs},
+        )
+        if plan.tier != "V":
+            resolved = self._resolve_tier(plan.tier)
+            if resolved != plan.tier:
+                plan.rationale.append(f"tier {plan.tier} not configured → using {resolved}")
+                plan.tier = resolved
+        return plan
+
+    async def preview(self, messages: list[Message], model: str = "neuroroute/auto",
+                      opts: RouteOptions | None = None, passthrough: dict | None = None) -> dict:
+        """Dry run: what the router would do with this request, without calling a model. Nothing is
+        cached, recorded or billed. The guard model is a model call, so only the pattern-based risk
+        screen runs here."""
+        opts, passthrough = opts or RouteOptions(), passthrough or {}
+        preset = preset_for(model)
+        original = routing_context(messages)
+        guard_result = shield(original)
+        f = await asyncio.to_thread(feat_mod.extract, messages, self.embedder, self.retriever, guard_result.text)
+        risk = assess(original) if self.enforce_policy else RiskAssessment()
+        est = self.estimator.predict(f)
+        if guard_result.triggered:
+            risk.reasons.append("routing instructions in prompt ignored (" + ", ".join(guard_result.flags) + ")")
+        plan = self._plan(f, est, risk, preset, opts, passthrough)
+        candidates = self.registry.candidates(plan.tier)
+        return {"preset": preset, "plan": plan.model_dump(), "nodes": [n.model_dump() for n in plan.nodes()],
+                "complexity": est.complexity, "estimator": est.source, "p_correct": est.p_correct,
+                "risk": risk.level, "risk_reasons": risk.reasons, "blocked": risk.blocked,
+                "shield": guard_result.flags, "shield_removed": guard_result.removed[:5],
+                "features": f.summary(), "model": candidates[0].key if candidates else None}
+
     # ---- main entry ----------------------------------------------------------------------
 
     async def run(self, messages: list[Message], model: str = "neuroroute/auto",
@@ -206,21 +246,7 @@ class Orchestrator:
         await self._guard(original, risk, trace)
         trace.risk_level, trace.risk_reasons = risk.level, risk.reasons
 
-        plan = build_plan(
-            f, est, risk, preset, opts, rag_threshold=self.embedder.relevance_threshold,
-            web_enabled=self.settings.nr_enable_web_search,
-            default_threshold=self.settings.nr_conf_threshold,
-            default_max_escalations=self.settings.nr_max_escalations,
-            max_llm_calls=self.settings.nr_max_llm_calls,
-            tool_use=bool(passthrough.get("tools")), structured=bool(passthrough.get("response_format")),
-            logprob_tiers={t for t in self.registry.tiers
-                           if (c := self.registry.candidates(t)) and self.registry.providers[c[0].provider].logprobs},
-        )
-        if plan.tier != "V":
-            resolved = self._resolve_tier(plan.tier)
-            if resolved != plan.tier:
-                plan.rationale.append(f"tier {plan.tier} not configured → using {resolved}")
-                plan.tier = resolved
+        plan = self._plan(f, est, risk, preset, opts, passthrough)
         trace.plan = plan.model_dump()
         trace.plan_nodes = [n.model_dump() for n in plan.nodes()]
         trace.initial_tier = trace.final_tier = plan.tier

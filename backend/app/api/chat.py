@@ -26,6 +26,16 @@ async def list_models(request: Request):
                                        for m in presets + tiers]}
 
 
+@router.post("/v1/route/plan")
+async def route_plan(body: ChatRequest, request: Request, _: int | None = ApiKeyDep):
+    """Dry run: the pathway the router would choose for this request. No model is called."""
+    opts, model = body.neuroroute or RouteOptions(), body.model
+    if model.startswith("neuroroute/tier/"):
+        opts.force_tier = model.rsplit("/", 1)[-1]
+        model = "neuroroute/auto"
+    return await request.app.state.services.orchestrator.preview(body.messages, model, opts, body.passthrough())
+
+
 @router.post("/v1/chat/completions")
 async def chat_completions(body: ChatRequest, request: Request, background: BackgroundTasks,
                            api_key_id: int | None = ApiKeyDep):

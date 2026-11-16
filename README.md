@@ -526,6 +526,8 @@ Each full run also seeds `backend/artifacts/experience-<profile>-<embedder>.npz`
 | `POST /v1/feedback` | `{trace_id, rating, correct}`, fed into the experience memory |
 | `GET /v1/providers/health` | Quota usage and circuit state per model |
 | `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Console accounts. The owner comes from `NR_ADMIN_EMAIL`; without one, the first account becomes the admin. Sessions are HTTP-only cookies. |
+| `POST /v1/route/plan` | Dry run: the pathway the router would choose for a request (tier, context, verification, risk, shield flags). No model is called and nothing is recorded. |
+| `GET /v1/knowledge`, `POST /v1/knowledge/search`, `POST /v1/knowledge`, `DELETE /v1/knowledge/{name}` | The retrieval documents: list them, test what a question would retrieve, and (admin session) add or remove Markdown documents without a restart. |
 | `GET/POST /v1/admin/users`, `PATCH/DELETE /v1/admin/users/{id}`, `PUT /v1/admin/signup` | Admin session only: list and add accounts, change roles, suspend, delete, open or close sign-ups. |
 | `GET /v1/keys`, `POST /v1/keys`, `DELETE /v1/keys/{id}` | Self-service API keys for the signed-in account (shown once, stored hashed) |
 | `GET /v1/stats/timeseries?window=24h` | Requests, cost, baseline and latency per time bucket (console charts) |
