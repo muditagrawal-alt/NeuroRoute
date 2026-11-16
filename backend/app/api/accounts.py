@@ -1,6 +1,7 @@
 """Accounts for the console: sign up, sign in, sign out, and self-service API keys."""
 
 import asyncio
+import hashlib
 import re
 from datetime import UTC, datetime
 
@@ -49,7 +50,10 @@ async def signup_open(services) -> bool:
 
 
 def _user_dict(u: User) -> dict:
+    # `avatar` is the SHA-256 of the address, which is what Gravatar looks pictures up by; the console never
+    # sends the address itself anywhere.
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "disabled": bool(u.disabled),
+            "avatar": hashlib.sha256(u.email.strip().lower().encode()).hexdigest(),
             "created_at": iso_utc(u.created_at)}
 
 

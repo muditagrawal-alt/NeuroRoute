@@ -49,3 +49,10 @@ async def test_knowledge_base_list_search_add_remove(settings, tmp_path):
         assert not (docs / "on-call-guide.md").exists()
         assert (await boss.delete("/v1/knowledge/on-call-guide.md")).status_code == 404
         assert (await amy.get("/v1/knowledge")).json()["chunks"] == 1
+
+
+async def test_dry_run_without_any_provider_is_a_clean_503(settings):
+    bare = settings.model_copy(update={"groq_api_key": "", "gemini_api_key": "", "nvidia_api_key": ""})
+    async with make_client(bare) as c:
+        r = await c.post("/v1/route/plan", json=body())
+        assert r.status_code == 503 and "no model provider" in r.text

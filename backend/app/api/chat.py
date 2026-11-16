@@ -33,7 +33,11 @@ async def route_plan(body: ChatRequest, request: Request, _: int | None = ApiKey
     if model.startswith("neuroroute/tier/"):
         opts.force_tier = model.rsplit("/", 1)[-1]
         model = "neuroroute/auto"
-    return await request.app.state.services.orchestrator.preview(body.messages, model, opts, body.passthrough())
+    try:
+        return await request.app.state.services.orchestrator.preview(body.messages, model, opts, body.passthrough())
+    except AllProvidersFailed as e:  # no tier is configured at all (no provider keys)
+        raise HTTPException(503, {"message": "no model provider is configured for this tier", "tier": e.tier,
+                                  "attempts": e.attempts}) from e
 
 
 @router.post("/v1/chat/completions")
