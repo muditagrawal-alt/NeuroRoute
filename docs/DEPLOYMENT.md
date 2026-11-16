@@ -21,7 +21,7 @@ NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway and the 
 | `GEMINI_API_KEY` | aistudio.google.com/apikey | Independent verifier (different model family) and fallback. |
 | `NVIDIA_API_KEY` | build.nvidia.com | Failover capacity, vision, reasoning, Llama Guard safety model. |
 | `ADMIN_TOKEN` | any long random string | Required in production to create API keys (`POST /admin/keys`). |
-| `PUBLIC_DEMO_KEY` *(optional)* | any string, e.g. `nr_demo_2026` | Lets visitors use the dashboard without a key. Rate-limited per IP and per day. |
+| `PUBLIC_DEMO_KEY` *(optional)* | any string, e.g. `nr_demo_2026` | Turns on the "Try it now" box on the home page: visitors send a real request without an account. Rate-limited per IP and per day. |
 | `DATABASE_URL` *(optional)* | neon.tech (free) | Without it the app uses SQLite on the container disk, which free hosts wipe on restart. |
 
 The model IDs in `backend/config/models.yaml` were checked against the providers' live catalogues with free keys.
@@ -37,7 +37,7 @@ Catalogues change. If a model disappears, the quota manager fails over to the ne
 | `NR_EMBEDDER` | `fastembed` (image default) | Local CPU embeddings (bge-small), baked into the image |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY` | your keys | Mark as secrets on the host |
 | `ADMIN_TOKEN` | random string | `x-admin-token` header for `/admin/keys` |
-| `PUBLIC_DEMO_KEY` | optional | Prefilled in the dashboard for visitors |
+| `PUBLIC_DEMO_KEY` | optional | Enables the no-account live demo on the home page |
 | `DEMO_RPM_PER_IP`, `DEMO_DAILY_CAP`, `DEMO_MAX_TOKENS` | `8`, `300`, `1024` | Limits for the demo key |
 | `DATABASE_URL` | `postgresql://…?sslmode=require` | Neon/Supabase URLs work as-is (SSL params are translated for asyncpg) |
 | `CORS_ORIGINS` | `*` or your site | Only matters if another site calls the API from a browser |
