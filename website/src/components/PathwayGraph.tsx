@@ -9,6 +9,8 @@ export interface PathwayState {
   escalations: Escalation[];
   confs?: Record<number, number>;
   done: boolean;
+  /** A plan that was never run (dry run): steps stay "planned", nothing is shown as running. */
+  planned?: boolean;
   terminated?: string;
   confidence?: number;
   cache?: { kind: string; similarity: number } | null;
@@ -53,25 +55,25 @@ function lanes(t: PathwayState) {
       const m = at([k]);
       const d = m[m.length - 1]?.detail ?? {};
       nodes.push({ col: 1, row: i, title: KIND_LABEL[k] ?? k, status: st(m), color: "var(--series-muted)",
-        sub: m.length ? (k === "retrieve" ? `${(d.hits ?? []).length} passages` : fmtMs(m[0].latency_ms)) : "queued" });
+        sub: m.length ? (k === "retrieve" ? `${(d.hits ?? []).length} passages` : fmtMs(m[0].latency_ms)) : t.planned ? "planned" : "queued" });
     });
     const gen = at(["generate", "self_consistency", "repair"]);
     const samples = gen.filter((s) => s.kind === "self_consistency").length;
     nodes.push({ col: 2, status: st(gen), color: TIER_VAR[tier] ?? "var(--accent)",
       title: `${esc?.repair ? "Repair" : samples > 1 || (a === 0 && (plan?.self_consistency ?? 1) > 1) ? "3 samples" : "Generate"}${tier === "?" ? "" : ` · ${tier}`}`,
-      sub: gen.length ? `${short(gen[gen.length - 1].model ?? "", 14)} · ${fmtMs(Math.max(...gen.map((s) => s.latency_ms || 0)))}` : "queued" });
+      sub: gen.length ? `${short(gen[gen.length - 1].model ?? "", 14)} · ${fmtMs(Math.max(...gen.map((s) => s.latency_ms || 0)))}` : t.planned ? "planned" : "queued" });
     const ar = at(["arith_check"]);
     if (ar.length || (a === 0 && t.arith)) {
       const d = ar[ar.length - 1]?.detail ?? {};
       nodes.push({ col: 3, title: "Arithmetic", color: d.n_errors ? "var(--danger)" : "var(--ok)",
         status: ar.length ? (d.n_errors ? "error" : "done") : "pending",
-        sub: ar.length ? (d.n_errors ? `${d.n_errors} wrong line${d.n_errors > 1 ? "s" : ""}` : d.checked ? `${d.checked} lines exact` : "nothing to check") : "queued" });
+        sub: ar.length ? (d.n_errors ? `${d.n_errors} wrong line${d.n_errors > 1 ? "s" : ""}` : d.checked ? `${d.checked} lines exact` : "nothing to check") : t.planned ? "planned" : "queued" });
     }
     const ver = at(["verify"]);
     if (ver.length || (plan?.verify && !(esc?.repair && !ver.length && t.done))) {
       const d = ver[ver.length - 1]?.detail ?? {};
       nodes.push({ col: 4, title: "Verify · J", status: st(ver), color: "var(--series-muted)",
-        sub: ver.length ? (d.score != null ? `score ${(+d.score).toFixed(2)}` : fmtMs(ver[0].latency_ms)) : "queued" });
+        sub: ver.length ? (d.score != null ? `score ${(+d.score).toFixed(2)}` : fmtMs(ver[0].latency_ms)) : t.planned ? "planned" : "queued" });
     }
     const next = t.escalations[a];
     const conf = next?.confidence ?? t.confs?.[a] ?? (a === n - 1 && t.done ? t.confidence : undefined);
@@ -84,9 +86,9 @@ function lanes(t: PathwayState) {
         title: STOP_LABEL[t.terminated ?? ""]?.replace("Stopped: ", "Stop: ") ?? t.terminated ?? "Done",
         sub: conf != null ? `confidence ${conf.toFixed(2)}` : "" });
     } else {
-      nodes.push({ col: 5, status: "pending", color: "var(--series-muted)", title: "Confidence", sub: conf != null ? conf.toFixed(2) : "pending" });
+      nodes.push({ col: 5, status: "pending", color: "var(--series-muted)", title: "Confidence", sub: conf != null ? conf.toFixed(2) : t.planned ? "planned" : "pending" });
     }
-    if (!t.done && a === n - 1) {
+    if (!t.done && !t.planned && a === n - 1) {
       const first = nodes.find((x) => x.status === "pending");
       if (first && plan) first.status = "running";
     }

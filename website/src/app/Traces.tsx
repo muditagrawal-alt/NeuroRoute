@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import PathwayGraph from "../components/PathwayGraph";
 import { Button, Empty, Input, Panel, Skeleton, Tag, TierTag } from "../components/ui";
-import type { TraceRow } from "../lib/api";
+import { toast } from "sonner";
+import { api, type TraceRow } from "../lib/api";
 import { fmtMs, fmtUsd, STOP_LABEL, timeAgo } from "../lib/format";
 import { PageTitle } from "./Layout";
 import { useApi } from "./live";
@@ -53,12 +54,25 @@ export default function Traces() {
   const qs = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE), ...(tier && { tier }), ...(risk && { risk }), ...(outcome && { terminated: outcome }), ...(query && { q: query }), ...(account && { user_id: account }) });
   const { data, error, loading, reload } = useApi<{ data: TraceRow[]; total: number }>(`/v1/traces?${qs}`);
   const open = params.get("id");
+  /** Up to 200 traces matching the current filters, as a CSV download. */
+  const exportCsv = async () => {
+    try {
+      const all = new URLSearchParams(qs); all.set("limit", "200"); all.set("offset", "0");
+      const r = await api<{ data: TraceRow[] }>(`/v1/traces?${all}`);
+      const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const head = ["id", "created_at", "preset", "prompt", "initial_tier", "final_tier", "outcome", "confidence", "latency_ms", "model_calls", "cost_usd", "baseline_cost_usd", "risk"];
+      const lines = r.data.map((t) => [t.id, t.created_at, t.preset, t.prompt_preview, t.initial_tier, t.final_tier, t.terminated, t.confidence, t.latency_ms, t.llm_calls, t.shadow_cost_usd, t.baseline_cost_usd, t.risk_level].map(cell).join(","));
+      const url = URL.createObjectURL(new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" }));
+      Object.assign(document.createElement("a"), { href: url, download: "neuroroute-traces.csv" }).click();
+      URL.revokeObjectURL(url);
+    } catch (x) { toast.error((x as Error).message); }
+  };
   const filtered = !!(tier || risk || outcome || query);
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE)) : 1;
 
   return (
     <>
-      <PageTitle title="Traces" sub="Every request, with the pathway it took and why." action={<Button variant="secondary" size="sm" onClick={reload}>Refresh</Button>} />
+      <PageTitle title="Traces" sub="Every request, with the pathway it took and why." action={<div className="flex gap-2"><Button variant="secondary" size="sm" onClick={exportCsv}>Export CSV</Button><Button variant="secondary" size="sm" onClick={reload}>Refresh</Button></div>} />
       <Panel bodyClass="">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <div className="relative min-w-[220px] flex-1"><MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><label htmlFor="q" className="sr-only">Search prompts</label><Input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search prompts" className="h-9 pl-9" /></div>

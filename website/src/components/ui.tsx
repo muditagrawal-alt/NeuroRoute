@@ -5,16 +5,24 @@ import { TIER_VAR } from "../lib/format";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
-const ROUTE = "M9 23V9l14 14V9";
+export const LOGO = { chosen: "M9.5 16C17 16 14.5 8.5 22.5 8.5", other: "M9.5 16C17 16 14.5 23.5 22.5 23.5" };
 
-/** The mark: an N drawn as one route between two nodes. It draws itself in once; hovering the mark (or any
- *  parent with the `group` class) sends a pulse along the route to the destination node. */
+/** The mark: a request entering on the left and being routed to one of two destinations. It never sits
+ *  still: a packet keeps travelling the chosen lane and the destination node answers each arrival. Hovering
+ *  the mark (or any parent with the `group` class) tips the tile. */
 export function LogoMark({ size = 24, className = "" }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden className={cx("logo-mark shrink-0", className)}>
-      <path d={ROUTE} pathLength={1} className="logo-route" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={ROUTE} pathLength={1} className="logo-pulse" stroke="var(--accent)" strokeWidth="3.4" strokeLinejoin="round" />
-      <circle cx="23" cy="9" r="4.2" className="logo-node" fill="var(--accent)" stroke="var(--bg)" strokeWidth="1.6" />
+      <rect width="32" height="32" rx="9" fill="var(--accent)" />
+      <path d={LOGO.other} pathLength={1} className="logo-lane" stroke="var(--accent-ink)" strokeOpacity="0.36" strokeWidth="2.6" strokeLinecap="round" />
+      <path d={LOGO.chosen} pathLength={1} className="logo-lane" stroke="var(--accent-ink)" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="22.5" cy="23.5" r="2.5" fill="var(--accent)" stroke="var(--accent-ink)" strokeOpacity="0.36" strokeWidth="1.8" />
+      <circle cx="9.5" cy="16" r="3.1" fill="var(--accent-ink)" />
+      <circle cx="22.5" cy="8.5" r="3.3" className="logo-node" fill="var(--accent-ink)" />
+      <circle r="1.7" fill="#fff" opacity="0" className="logo-packet">
+        <animateMotion dur="2.6s" repeatCount="indefinite" path={LOGO.chosen} keyPoints="0;1;1" keyTimes="0;0.42;1" calcMode="spline" keySplines="0.6 0 0.4 1;0 0 1 1" />
+        <animate attributeName="opacity" dur="2.6s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;0.06;0.36;0.44;1" />
+      </circle>
     </svg>
   );
 }
@@ -92,7 +100,7 @@ export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?
 
 export function Panel({ title, action, children, className = "", bodyClass = "p-5" }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
   return (
-    <section className={cx("rounded-lg border border-line bg-surface", className)}>
+    <section className={cx("rounded-xl border border-line bg-surface", className)}>
       {(title || action) && (
         <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-5">
           <h2 className="text-sm font-medium">{title}</h2>
@@ -154,4 +162,32 @@ export function Reveal({ children, delay = 0, className = "", y = 20 }: { childr
 
 export function Container({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={cx("mx-auto w-full max-w-[1240px] px-5 sm:px-8", className)}>{children}</div>;
+}
+
+const SNAP = { type: "spring", stiffness: 650, damping: 30 } as const;
+
+/** On/off switch. The knob springs across and squashes while pressed. */
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <motion.button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} whileTap="press"
+      className={cx("flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors disabled:opacity-60", on ? "justify-end border-accent bg-accent" : "justify-start border-line-strong bg-surface-2")}>
+      <motion.span layout transition={SNAP} variants={{ press: { width: 24 } }} className={cx("h-[18px] w-[18px] rounded-full", on ? "bg-accent-ink" : "bg-muted")} />
+    </motion.button>
+  );
+}
+
+/** One-of-many choice with a thumb that slides to the selection. */
+export function Segmented<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: readonly (T | { id: T; label: string })[]; label: string }) {
+  const opts = items.map((i) => (typeof i === "string" ? { id: i, label: i } : i));
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-[10px] border border-line-strong bg-bg p-0.5">
+      {opts.map((o) => (
+        <motion.button key={o.id} type="button" role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)} whileTap={{ scale: 0.94 }}
+          className={cx("relative h-7 whitespace-nowrap rounded-lg px-3 text-sm transition-colors", value === o.id ? "text-bg" : "text-muted hover:text-fg")}>
+          {value === o.id && <motion.span layoutId={`seg-${label}`} transition={SNAP} className="absolute inset-0 rounded-lg bg-fg" />}
+          <span className="relative">{o.label}</span>
+        </motion.button>
+      ))}
+    </div>
+  );
 }

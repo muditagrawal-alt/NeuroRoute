@@ -9,6 +9,7 @@ npm install
 npm run dev          # http://localhost:5173, API calls proxied to a gateway on :8000
 npm run build        # type-check + static build in dist/
 npm run sync-data    # refresh src/data/bench.json from ../bench/results after a benchmark run
+npm run clean        # delete dist/ (builds don't empty it, so a running gateway never loses files mid-session)
 ```
 
 The gateway serves `dist/` (the Docker image builds it in a Node stage), with client-side routes falling back to
@@ -18,7 +19,7 @@ The gateway serves `dist/` (the Docker image builds it in a Node stage), with cl
 |---|---|
 | `/`, `/platform`, `/benchmarks`, `/security`, `/developers` | Website (scroll-driven home page; the other pages load on demand) |
 | `/login`, `/signup` | Accounts (session cookie) |
-| `/app/...` | Console: overview, playground, traces, benchmarks, providers, API keys, settings, and Admin (accounts, sign-ups) for admins |
+| `/app/...` | Console: overview, playground (with plan-only dry runs), compare, traces (CSV export), knowledge, providers, API keys, settings, and Admin (accounts, sign-ups) for admins |
 
 Set `VITE_GITHUB_URL` at build time to show GitHub links.
 
@@ -26,10 +27,11 @@ Set `VITE_GITHUB_URL` at build time to show GitHub links.
 
 - Flat colour only: no gradients, glows or glass. One accent (orange). Structure comes from 1 px rules and type.
 - The website's navigation bar floats (solid surface, 12 px corners): it narrows on scroll, hides on the way down and
-  returns on the way up. The console sidebar is docked and collapses to an icon rail when you click the logo (or ⌘B).
-  Underlined tabs, 6 px controls and 8 px panels; nothing pill-shaped.
-- The logo is `LogoMark` in `src/components/ui.tsx`: an N drawn as one route ending in an accent node. It draws in
-  once and sends a pulse along the route on hover. `node scripts/favicon.mjs` writes the same mark to `public/favicon.svg`.
+  returns on the way up. Underlined tabs, 6 px controls and 12 px panels; only on/off switches are pill-shaped.
+- The logo is `LogoMark` in `src/components/ui.tsx`: a request routed to one of two destinations on an accent tile.
+  A packet keeps travelling the chosen lane. `node scripts/favicon.mjs` writes the still version to `public/favicon.svg`.
+- Console shell: a floating sidebar that collapses to an icon rail from the logo (or ⌘B), on a React Bits DotGrid that
+  reacts to the pointer; React Bits ClickSpark throws sparks on every click. Both stop under reduced motion.
 - Tier colours (T0 to T3) were checked for colour-blind separation in both themes with the data-viz palette validator.
 - Every number on the marketing pages comes from `src/data/bench.json`, generated from the benchmark result files.
 - Light and dark themes; reduced-motion support (no smooth scrolling or pinned scenes, content shown without transitions).

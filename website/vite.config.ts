@@ -8,5 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: "/",
   server: { proxy: { "/v1": gateway, "/auth": gateway, "/docs": gateway, "/openapi.json": gateway, "/healthz": gateway } },
-  build: { target: "es2022", sourcemap: false },
+  // emptyOutDir is off so a rebuild never deletes files a running gateway is serving (an open tab would lose
+  // its images and chunks mid-session). `npm run clean` clears old builds.
+  build: { target: "es2022", sourcemap: false, emptyOutDir: false },
 });

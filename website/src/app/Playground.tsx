@@ -1,15 +1,16 @@
-import { Image as ImageIcon, Play, ThumbsDown, ThumbsUp, X } from "@phosphor-icons/react";
+import { CaretDown, Image as ImageIcon, Path, Play, ThumbsDown, ThumbsUp, X } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import PathwayGraph, { type PathwayState } from "../components/PathwayGraph";
-import { Button, cx, Panel, Tag } from "../components/ui";
+import { Button, cx, Panel, Segmented, Switch, Tag } from "../components/ui";
 import { api, ApiError, type Step, type Summary, type TraceRow } from "../lib/api";
 import { STOP_LABEL } from "../lib/format";
 import { PageTitle } from "./Layout";
 import { useLive } from "./live";
 import { DecisionPanel, Kpis, StepsTable, type Decision } from "./TraceViews";
 
-const SAMPLES: [string, string][] = [
+export const SAMPLES: [string, string][] = [
   ["Easy rewrite", "Rephrase politely: send me the report now"],
   ["Company docs", "What is our refund window for annual plans, and what fee applies after it?"],
   ["Maths", "A shop sells pens at $1.25 each. Maya buys 14 pens and pays with a $50 bill. How much change does she get? End with 'Answer: <number>'."],
@@ -33,7 +34,7 @@ function delatex(s: string) {
 }
 
 // Minimal safe rendering of model output: paragraphs, lists, bold, inline and fenced code. No raw HTML.
-function Answer({ text }: { text: string }) {
+export function Answer({ text }: { text: string }) {
   const inline = (s: string, key: number) => (
     <span key={key}>{s.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((p, i) => p.startsWith("`") ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : p)}</span>
   );
@@ -76,6 +77,11 @@ export default function Playground() {
   const [sla, setSla] = useState("");
   const [cache, setCache] = useState(true);
   const [image, setImage] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [tier, setTier] = useState("");
+  const [verify, setVerify] = useState<"planner" | "always" | "never">("planner");
+  const [budget, setBudget] = useState("");
+  const [dry, setDry] = useState(false);
   const [running, setRunning] = useState(false);
   const [path, setPath] = useState<PathwayState | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -98,6 +104,31 @@ export default function Playground() {
     else if (ev.type === "escalation") setPath((p) => p && { ...p, escalations: [...p.escalations, ev] });
   }), [subscribe]);
 
+  /** Routing options from the controls (shared by a real run and a dry run). */
+  const routeOpts = () => {
+    const o: Record<string, unknown> = {};
+    if (floor) o.quality_floor = floor;
+    if (sla) o.max_latency_ms = +sla;
+    if (tier) o.force_tier = tier;
+    if (verify !== "planner") o.verify = verify === "always";
+    if (+budget > 0) o.max_cost_usd = +budget;
+    return o;
+  };
+  const messages = (content: string) => [{ role: "user", content: image ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: image } }] : content }];
+
+  /** Ask the router for its plan without running it: no model call, nothing recorded. */
+  const plan = async () => {
+    const content = prompt.trim();
+    if (!content || running) return;
+    ref.current = null; setError(null); setAnswer(null); setSummary(null); setSteps([]); setRated(null);
+    try {
+      const r = await api<{ plan: any; complexity: number; risk: string; risk_reasons: string[]; estimator: string; p_correct: Record<string, number> | null; shield: string[]; model: string | null }>("/v1/route/plan", { body: { model: `neuroroute/${preset}`, neuroroute: routeOpts(), messages: messages(content) } });
+      setPath({ ...blank(), planned: true, plan: r.plan, complexity: r.complexity, risk: r.risk, initialTier: r.plan.tier });
+      setDecision({ complexity: r.complexity, risk: r.risk, risk_reasons: r.risk_reasons, estimator: r.estimator, p_correct: r.p_correct, shield: r.shield, rationale: r.plan.rationale, start_tier: r.plan.tier });
+      setDry(true);
+    } catch (e) { setPath(null); setError((e as Error).message); }
+  };
+
   const run = async () => {
     const content = prompt.trim();
     if (!content || running) return;
@@ -105,12 +136,12 @@ export default function Playground() {
     ref.current = id;
     setRunning(true); setError(null); setAnswer(null); setSummary(null); setSteps([]); setDecision(null); setRated(null); setPath(blank());
     const opts: Record<string, unknown> = { client_ref: id, cache };
-    if (floor) opts.quality_floor = floor;
-    if (sla) opts.max_latency_ms = +sla;
+    Object.assign(opts, routeOpts());
+    setDry(false);
     try {
       const res = await api<{ choices: { message: { content: string } }[]; neuroroute: Summary }>("/v1/chat/completions", { body: {
         model: `neuroroute/${preset}`, neuroroute: opts,
-        messages: [{ role: "user", content: image ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: image } }] : content }],
+        messages: messages(content),
       } });
       const s = res.neuroroute;
       ref.current = null;
@@ -144,35 +175,52 @@ export default function Playground() {
         <div className="grid min-w-0 gap-5">
           <Panel bodyClass="">
             <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2.5">
-              {SAMPLES.map(([l, t]) => <button key={l} type="button" onClick={() => setPrompt(t)} className="shrink-0 rounded border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-fg">{l}</button>)}
+              {SAMPLES.map(([l, t]) => <button key={l} type="button" onClick={() => setPrompt(t)} className="press shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-line-strong hover:text-fg">{l}</button>)}
             </div>
             <label htmlFor="prompt" className="sr-only">Prompt</label>
             <textarea id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} placeholder="Ask anything"
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
               className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-muted" />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line px-4 py-3 text-sm">
-              <div role="radiogroup" aria-label="Preset" className="inline-flex overflow-hidden rounded-md border border-line-strong">
-                {PRESETS.map((p) => <button key={p} role="radio" aria-checked={preset === p} onClick={() => setPreset(p)} className={cx("h-8 border-r border-line-strong px-3 last:border-0", preset === p ? "bg-fg text-bg" : "text-muted hover:bg-surface-2")}>{p}</button>)}
-              </div>
+              <Segmented label="Preset" value={preset} onChange={setPreset} items={PRESETS} />
               <label className="inline-flex items-center gap-2 text-muted">Quality floor
                 <input type="range" min={0} max={0.95} step={0.05} value={floor} onChange={(e) => setFloor(+e.target.value)} className="w-24 accent-[var(--accent)]" />
                 <span className="w-10 font-mono text-xs text-fg">{floor ? floor.toFixed(2) : "preset"}</span>
               </label>
               <label className="inline-flex items-center gap-2 text-muted">Latency limit
-                <select value={sla} onChange={(e) => setSla(e.target.value)} className="h-8 rounded-md border border-line-strong bg-surface px-2 text-fg">
+                <select value={sla} onChange={(e) => setSla(e.target.value)} className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-fg">
                   <option value="">none</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="10000">10 s</option>
                 </select>
               </label>
-              <label className="inline-flex items-center gap-2 text-muted"><input type="checkbox" checked={cache} onChange={(e) => setCache(e.target.checked)} className="size-4 accent-[var(--accent)]" />Cache</label>
+              <span className="inline-flex items-center gap-2 text-muted">Cache <Switch on={cache} onChange={setCache} label="Use the answer cache" /></span>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { setImage(await downscale(f)); } catch { toast.error("That image could not be read."); } } e.target.value = ""; }} />
               {image ? (
                 <span className="inline-flex items-center gap-2"><img src={image} alt="Attached" className="h-8 rounded border border-line" /><button type="button" aria-label="Remove image" onClick={() => setImage(null)} className="text-muted hover:text-fg"><X size={14} /></button></span>
               ) : <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 text-muted hover:text-fg"><ImageIcon size={16} />Image</button>}
-              <Button onClick={run} disabled={running || !prompt.trim()} className="ml-auto">{running ? "Running" : "Run"} <Play size={14} weight="fill" /></Button>
+              <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="inline-flex items-center gap-1 text-muted hover:text-fg">More controls <CaretDown size={13} className={cx("transition-transform duration-200", more && "rotate-180")} /></button>
+              <div className="ml-auto flex gap-2">
+                <Button variant="secondary" onClick={plan} disabled={running || !prompt.trim()} title="Show the pathway the router would choose. No model is called.">Plan only <Path size={15} /></Button>
+                <Button onClick={run} disabled={running || !prompt.trim()}>{running ? "Running" : "Run"} <Play size={14} weight="fill" /></Button>
+              </div>
             </div>
+            <AnimatePresence initial={false}>
+              {more && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }} className="overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line px-4 py-3 text-sm text-muted">
+                    <span className="inline-flex items-center gap-2">Start tier <Segmented label="Start tier" value={tier} onChange={setTier} items={[{ id: "", label: "router" }, "T0", "T1", "T2", "T3"]} /></span>
+                    <span className="inline-flex items-center gap-2">Verify <Segmented label="Verify" value={verify} onChange={setVerify} items={[{ id: "planner", label: "router" }, "always", "never"]} /></span>
+                    <label className="inline-flex items-center gap-2">Cost limit
+                      <select value={budget} onChange={(e) => setBudget(e.target.value)} className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-fg">
+                        <option value="">none</option><option value="0.0002">$0.0002</option><option value="0.001">$0.001</option><option value="0.005">$0.005</option>
+                      </select>
+                    </label>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </Panel>
 
-          <Panel title="Pathway" action={summary ? <Tag tone={summary.terminated === "confident" || summary.terminated === "cache_hit" ? "ok" : "warn"}>{STOP_LABEL[summary.terminated] ?? summary.terminated}</Tag> : running ? <Tag tone="accent">running</Tag> : undefined}>
+          <Panel title="Pathway" action={summary ? <Tag tone={summary.terminated === "confident" || summary.terminated === "cache_hit" ? "ok" : "warn"}>{STOP_LABEL[summary.terminated] ?? summary.terminated}</Tag> : running ? <Tag tone="accent">running</Tag> : dry ? <Tag>plan only · no model called</Tag> : undefined}>
             {error ? <p role="alert" className="text-sm text-danger">{error}</p> : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
           </Panel>
 

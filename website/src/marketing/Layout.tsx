@@ -2,7 +2,7 @@ import { ArrowRight, ArrowUp, ArrowUpRight, GithubLogo, List, Moon, Sun, X } fro
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { Container, cx, LinkButton, Logo } from "../components/ui";
+import { Container, cx, LinkButton, Logo, LogoMark } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { links } from "../lib/site";
 import { SmoothScroll } from "../lib/smooth";
@@ -168,17 +168,11 @@ function Footer() {
   );
 }
 
-/** The mark at footer size: the route draws and the destination node lands each time it scrolls into view. */
+/** The mark at footer size. */
 function FooterMark() {
-  const reduce = useReducedMotion();
-  const draw = { hidden: reduce ? { pathLength: 1 } : { pathLength: 0 }, show: { pathLength: 1, transition: { duration: 1.1, ease: [0.65, 0, 0.35, 1] as const } } };
-  const node = { hidden: reduce ? { scale: 1 } : { scale: 0 }, show: { scale: 1, transition: { delay: 0.9, type: "spring" as const, stiffness: 500, damping: 16 } } };
   return (
     <HomeLinkBare>
-      <svg viewBox="0 0 32 32" width={56} height={56} fill="none" aria-hidden>
-        <motion.path d="M9 23V9l14 14V9" variants={draw} stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <motion.circle cx="23" cy="9" r="4.2" variants={node} style={{ transformOrigin: "23px 9px", transformBox: "view-box" }} fill="var(--accent)" stroke="var(--surface)" strokeWidth="1.6" />
-      </svg>
+      <LogoMark size={52} />
       <span className="text-2xl font-semibold tracking-[-0.03em]">NeuroRoute</span>
     </HomeLinkBare>
   );
@@ -187,7 +181,7 @@ function FooterMark() {
 function HomeLinkBare({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   return (
-    <Link to="/" aria-label="NeuroRoute home" className="inline-flex items-center gap-3"
+    <Link to="/" aria-label="NeuroRoute home" className="group inline-flex items-center gap-3"
       onClick={(e) => { if (pathname === "/") { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}>{children}</Link>
   );
 }

@@ -3,32 +3,13 @@ import { Check, Copy, Plus, Trash } from "@phosphor-icons/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { BenchTable, ParetoChart, RUN_NOTE } from "../components/BenchViews";
-import { Button, Empty, Field, Input, Panel, Skeleton, Tabs, Tag, TierTag } from "../components/ui";
+import { Button, Empty, Field, Input, Panel, Skeleton, Switch, Tag, TierTag } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { bench, type Profile } from "../lib/bench";
 import { fmtPct, TIER_NAME, timeAgo } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { PageTitle } from "./Layout";
 import { useApi } from "./live";
-
-export function BenchmarksApp() {
-  const { profile: active } = useAuth();
-  const [profile, setProfile] = useState<Profile>(active === "local" ? "local" : "cloud");
-  const run = bench[profile];
-  return (
-    <>
-      <PageTitle title="Benchmarks" sub={`${run.items} tasks, same models for every configuration. ${RUN_NOTE[profile]}`}
-        action={<div className="w-56"><Tabs label="Run" value={profile} onChange={setProfile} items={[{ id: "cloud", label: "Cloud" }, { id: "local", label: "Local" }]} /></div>} />
-      <div className="grid gap-5">
-        <Panel title="Accuracy against cost per correct answer"><div className="mx-auto max-w-3xl"><ParetoChart profile={profile} /></div></Panel>
-        <Panel title="All configurations"><BenchTable profile={profile} /></Panel>
-        <Panel title="Tasks"><dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">{Object.entries(run.slices).map(([k, v]) => <div key={k}><dt className="text-muted">{k}</dt><dd className="font-mono">{v}</dd></div>)}</dl></Panel>
-      </div>
-    </>
-  );
-}
 
 interface Health { enabled: string[]; tiers: Record<string, { model: string; available: boolean; rpm: number | null; rpd: number | null }[]>; usage: { model: string; calls: number; last_minute: number; tokens_last_minute: number; today: number; circuit: string; reopens_in_s: number; last_error: string | null }[] }
 interface Mem { memory: { items: number; embedder: string; sources: Record<string, number>; per_tier: Record<string, { observed: number; solve_rate: number | null }> } | null; cache: { entries: number; lookups: number; exact_hits: number; semantic_hits: number; guard_rejections: number; stores: number } | null }
@@ -156,13 +137,13 @@ export function Settings() {
   return (
     <>
       <PageTitle title="Settings" />
-      <div className="grid max-w-2xl gap-5">
+      <div className="stagger grid max-w-2xl gap-5">
         <Panel title="Account"><dl className="grid gap-4 text-sm">{rows.map(([k, v]) => <div key={k} className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">{k}</dt><dd>{v}</dd></div>)}</dl></Panel>
         <Panel title="Deployment"><dl className="grid gap-4 text-sm">
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Model profile</dt><dd className="font-mono">{profile}</dd></div>
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Your limits</dt><dd>{user.role === "admin" ? "Not limited (admin)" : me.data ? `${me.data.limits.per_minute || "unlimited"} requests a minute, ${me.data.limits.per_day || "unlimited"} a day` : "…"}</dd></div>
         </dl></Panel>
-        <Panel title="Appearance"><div className="flex items-center justify-between text-sm"><span>Theme: {theme}</span><Button variant="secondary" size="sm" onClick={toggle}>Switch to {theme === "dark" ? "light" : "dark"}</Button></div></Panel>
+        <Panel title="Appearance"><div className="flex items-center justify-between text-sm"><span>Dark theme</span><Switch on={theme === "dark"} onChange={toggle} label="Dark theme" /></div></Panel>
         <Panel title="Session"><div className="flex items-center justify-between text-sm"><span className="text-muted">Signing out ends this session on the server.</span><Button variant="secondary" size="sm" onClick={async () => { await logout(); nav("/"); }}>Sign out</Button></div></Panel>
       </div>
     </>

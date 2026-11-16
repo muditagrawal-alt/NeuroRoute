@@ -247,8 +247,8 @@ export function ConsoleShowcase() {
   const alt = "The NeuroRoute console overview: requests, cost saved against the always-large baseline, latency, a traffic chart and recent requests.";
   const img = (
     <div className="overflow-hidden rounded-lg border border-line-strong shadow-[0_40px_120px_rgb(0_0_0/0.35)]">
-      <img src={overviewDark} width={1600} height={1000} loading="lazy" alt={alt} className="hidden h-auto w-full dark:block" />
-      <img src={overviewLight} width={1600} height={1000} loading="lazy" alt={alt} className="block h-auto w-full dark:hidden" />
+      <img src={overviewDark} width={1600} height={1000} decoding="async" alt={alt} className="hidden h-auto w-full dark:block" />
+      <img src={overviewLight} width={1600} height={1000} decoding="async" alt={alt} className="block h-auto w-full dark:hidden" />
     </div>
   );
   const copy = (

@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
 import "./index.css";
 import { AuthProvider } from "./lib/auth";
 import { ThemeProvider } from "./lib/theme";
@@ -21,7 +21,8 @@ const Overview = lazy(() => import("./app/Overview"));
 const Playground = lazy(() => import("./app/Playground"));
 const Traces = lazy(() => import("./app/Traces"));
 const other = () => import("./app/Other");
-const BenchmarksApp = lazy(() => other().then((m) => ({ default: m.BenchmarksApp })));
+const Compare = lazy(() => import("./app/Compare"));
+const Knowledge = lazy(() => import("./app/Knowledge"));
 const Providers = lazy(() => other().then((m) => ({ default: m.Providers })));
 const Keys = lazy(() => other().then((m) => ({ default: m.Keys })));
 const Admin = lazy(() => import("./app/Admin"));
@@ -58,7 +59,9 @@ createRoot(document.getElementById("root")!).render(
                 <Route index element={<Overview />} />
                 <Route path="playground" element={<Playground />} />
                 <Route path="traces" element={<Traces />} />
-                <Route path="benchmarks" element={<BenchmarksApp />} />
+                <Route path="compare" element={<Compare />} />
+                <Route path="knowledge" element={<Knowledge />} />
+                <Route path="benchmarks" element={<Navigate to="/benchmarks" replace />} />
                 <Route path="providers" element={<Providers />} />
                 <Route path="keys" element={<Keys />} />
                 <Route path="settings" element={<Settings />} />

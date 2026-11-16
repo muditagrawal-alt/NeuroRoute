@@ -1,11 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { DotsThree, MagnifyingGlass, Plus } from "@phosphor-icons/react";
-import { motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Button, cx, Empty, Field, Input, Panel, Skeleton, Tag } from "../components/ui";
+import { Button, cx, Empty, Field, Input, Panel, Skeleton, Switch, Tag } from "../components/ui";
 import { api } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import { PageTitle } from "./Layout";
@@ -21,15 +20,6 @@ interface Listing {
 }
 
 const ITEM = "flex cursor-pointer items-center rounded-md px-3 py-2 outline-none data-[highlighted]:bg-surface-2";
-
-function Switch({ on, onChange, label, busy }: { on: boolean; onChange: (v: boolean) => void; label: string; busy?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} onClick={() => onChange(!on)}
-      className={cx("flex h-6 w-11 shrink-0 items-center rounded-[7px] border p-0.5 transition-colors disabled:opacity-60", on ? "justify-end border-accent bg-accent" : "justify-start border-line-strong bg-surface-2")}>
-      <motion.span layout transition={{ type: "spring", stiffness: 600, damping: 32 }} className={cx("size-[18px] rounded-[5px]", on ? "bg-accent-ink" : "bg-muted")} />
-    </button>
-  );
-}
 
 export default function Admin() {
   const { data, error, loading, reload } = useApi<Listing>("/v1/admin/users");
@@ -67,7 +57,7 @@ export default function Admin() {
         <div className="stagger grid gap-5">
           <div className="grid grid-cols-2 gap-5 lg:grid-cols-4">
             {(o ? stats : [["", ""], ["", ""], ["", ""], ["", ""]]).map(([label, value], i) => (
-              <div key={i} className="rounded-lg border border-line bg-surface p-5">
+              <div key={i} className="rounded-xl border border-line bg-surface p-5">
                 {o ? (<><p className="text-sm text-muted">{label}</p><p className="tabular mt-2 text-3xl font-semibold tracking-[-0.02em]">{value}</p></>) : <Skeleton className="h-16" />}
               </div>
             ))}
@@ -79,7 +69,7 @@ export default function Admin() {
                 <p>{o?.signup_open ? "Anyone with the link can create an account." : "Closed. Only an admin can add accounts."}</p>
                 {o && <p className="mt-1 text-muted">Each member is limited to {o.limits.per_minute || "unlimited"} requests a minute and {o.limits.per_day ? o.limits.per_day.toLocaleString("en-US") : "unlimited"} a day. Admins aren&rsquo;t limited.</p>}
               </div>
-              {o && <Switch on={o.signup_open} busy={busy} label="Allow new sign-ups" onChange={(v) => act(() => api("/v1/admin/signup", { method: "PUT", body: { open: v } }), v ? "Sign-ups opened." : "Sign-ups closed.")} />}
+              {o && <Switch on={o.signup_open} disabled={busy} label="Allow new sign-ups" onChange={(v) => act(() => api("/v1/admin/signup", { method: "PUT", body: { open: v } }), v ? "Sign-ups opened." : "Sign-ups closed.")} />}
             </div>
           </Panel>
 
