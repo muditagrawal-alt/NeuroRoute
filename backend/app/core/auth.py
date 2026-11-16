@@ -6,17 +6,20 @@ What a caller may *see* is decided by `trace_scope`: admins and the local dev ke
 sees the traffic of its own keys, the demo key sees demo traffic, and a bare key sees only itself.
 """
 
+import asyncio
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, Header, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY
+from app.core.passwords import hash_password, verify_password
 from app.db.models import ApiKey, SessionRow, User
 
 DEMO_KEY_ID = -1  # api_key_id recorded on traces made with the public demo key
@@ -79,7 +82,8 @@ async def session_user(s, token: str) -> User | None:
         await s.delete(row)
         await s.commit()
         return None
-    return await s.get(User, row.user_id)
+    user = await s.get(User, row.user_id)
+    return None if user is None or user.disabled else user
 
 
 async def require_api_key(request: Request, authorization: str = Header(default="")) -> int | None:
@@ -116,6 +120,8 @@ async def require_api_key(request: Request, authorization: str = Header(default=
         if row is None:
             raise HTTPException(401, "invalid API key")
         user = await s.get(User, row.user_id) if row.user_id else None
+        if user is not None and user.disabled:
+            raise HTTPException(403, "this account is suspended")
         now = time.monotonic()
         if now - _last_used_written.get(row.id, -1e9) > 60:  # at most one write a minute per key
             _last_used_written[row.id] = now
@@ -150,6 +156,41 @@ async def require_user(request: Request) -> User:
     raise HTTPException(401, "sign in required")
 
 
+async def require_admin_user(request: Request) -> User:
+    """Console admin pages: a signed-in session whose account has the admin role."""
+    user = await require_user(request)
+    if user.role != "admin":
+        raise HTTPException(403, "admins only")
+    return user
+
+
+async def ensure_admin(services) -> str | None:
+    """Create the owner account from NR_ADMIN_EMAIL / NR_ADMIN_PASSWORD, or bring an existing account with
+    that email in line (admin role, not suspended, this password). Returns the email when one is configured."""
+    settings = services.settings
+    email, password = settings.nr_admin_email.strip().lower(), settings.nr_admin_password
+    if not email or not password:
+        return None
+    if len(password) < 8:
+        logging.getLogger(__name__).warning("NR_ADMIN_PASSWORD is shorter than 8 characters; owner account not created")
+        return None
+    async with services.sessionmaker() as s:
+        user = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        if user is None:
+            user = User(email=email, name=email.split("@")[0], role="admin",
+                        password_hash=await asyncio.to_thread(hash_password, password))
+            s.add(user)
+            await s.flush()
+            await create_api_key(s, CONSOLE_KEY_NAME, user.id)
+        else:
+            user.role, user.disabled = "admin", False
+            if not await asyncio.to_thread(verify_password, password, user.password_hash):
+                user.password_hash = await asyncio.to_thread(hash_password, password)
+                await s.execute(delete(SessionRow).where(SessionRow.user_id == user.id))  # old password, old sessions
+        await s.commit()
+    return email
+
+
 async def require_admin(request: Request, x_admin_token: str = Header(default="")) -> None:
     settings = request.app.state.services.settings
     expected = settings.admin_token
@@ -161,4 +202,5 @@ async def require_admin(request: Request, x_admin_token: str = Header(default=""
 
 ApiKeyDep = Depends(require_api_key)
 UserDep = Depends(require_user)
+AdminUserDep = Depends(require_admin_user)
 AdminDep = Depends(require_admin)

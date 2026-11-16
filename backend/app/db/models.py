@@ -19,7 +19,15 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(80))
     password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(16), default="member")  # admin | member
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False)  # suspended by an admin
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AppSetting(Base):
+    """Deployment settings an admin changes from the console (they override the environment defaults)."""
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
 
 
 class SessionRow(Base):

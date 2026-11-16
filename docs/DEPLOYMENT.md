@@ -58,8 +58,10 @@ and wakes on the next visit.
      README from `deploy/huggingface/README.md`.
    - **By hand:** `git clone https://huggingface.co/spaces/you/neuroroute`, copy the project in, replace its
      `README.md` with `deploy/huggingface/README.md`, commit and push.
-4. Open `https://you-neuroroute.hf.space` and create the first account. It becomes the admin and sees all traffic.
-   Then set `NR_ALLOW_SIGNUP=false` in the Space settings if nobody else should sign up.
+4. Add `NR_ADMIN_EMAIL` and `NR_ADMIN_PASSWORD` as Space secrets: that owner account is created as the admin on
+   start, so nobody can claim the deployment by signing up first. (Without them, the first account created
+   becomes the admin.) Sign in at `https://you-neuroroute.hf.space/login`; close sign-ups from the console's
+   Admin page if nobody else should join.
 
 ## 4. Option B: Render
 

@@ -59,10 +59,13 @@ async def bench_latest(request: Request, profile: str | None = None, _: int | No
 @router.get("/v1/traces")
 async def traces(request: Request, limit: int = 50, offset: int = 0, tier: str | None = None,
                  terminated: str | None = None, risk: str | None = None, q: str | None = None,
-                 _: int | None = ApiKeyDep):
+                 user_id: int | None = None, _: int | None = ApiKeyDep):
+    scope = await trace_scope(request)
+    if user_id is not None and scope is None:  # admins can narrow the list to one account
+        scope = await repo.key_ids_of(request.app.state.services.sessionmaker, user_id)
     rows, total = await repo.list_traces(
         request.app.state.services.sessionmaker, max(1, min(limit, 200)), max(0, offset),
-        await trace_scope(request), tier, terminated, risk, (q or "").strip()[:100] or None)
+        scope, tier, terminated, risk, (q or "").strip()[:100] or None)
     return {"data": rows, "total": total}
 
 

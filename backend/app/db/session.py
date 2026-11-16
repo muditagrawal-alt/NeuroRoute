@@ -32,7 +32,8 @@ def make_engine(url: str) -> AsyncEngine:
 
 # Columns added after the first release. create_all() never alters an existing table, so databases created
 # by an older version get these added on startup (both SQLite and Postgres accept this form).
-_ADDED_COLUMNS = {"api_keys": {"user_id": "INTEGER", "last_used_at": "TIMESTAMP"}}
+_ADDED_COLUMNS = {"api_keys": {"user_id": "INTEGER", "last_used_at": "TIMESTAMP"},
+                  "users": {"disabled": "BOOLEAN NOT NULL DEFAULT FALSE"}}
 
 
 def _add_missing_columns(conn) -> None:

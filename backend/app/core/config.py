@@ -36,6 +36,10 @@ class Settings(BaseSettings):
 
     # Accounts for the console. The first account created becomes the admin (sees all traffic).
     nr_allow_signup: bool = True
+    # Owner account, created (or promoted and re-keyed) on every start when both are set, so a deployment has
+    # an admin without anyone signing up. Changing the password here and restarting resets it.
+    nr_admin_email: str = ""
+    nr_admin_password: str = ""
     session_days: int = 14
     # Per-account request limits (0 = unlimited): they protect the shared free-tier provider quotas.
     user_rpm: int = 30

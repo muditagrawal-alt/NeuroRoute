@@ -8,7 +8,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import accounts, chat, platform
+from app.api import accounts, admin, chat, platform
+from app.core.auth import ensure_admin
 from app.core.config import Settings, get_settings
 from app.core.services import attach_memory_persistence, build_services
 from app.db.session import init_db
@@ -55,6 +56,9 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
     async def lifespan(app: FastAPI):
         services = build_services(settings, **service_overrides)
         await init_db(services.engine)
+        owner = await ensure_admin(services)
+        if owner:
+            logging.getLogger(__name__).info("owner account ready: %s", owner)
         restored = await attach_memory_persistence(services)
         if restored:
             logging.getLogger(__name__).info("restored %d learned experience items from the database", restored)
@@ -74,6 +78,7 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
     app.include_router(chat.router)
     app.include_router(platform.router)
     app.include_router(accounts.router)
+    app.include_router(admin.router)
     @app.get("/ui", include_in_schema=False)
     @app.get("/ui/", include_in_schema=False)
     async def old_console():  # the console moved into the web app

@@ -199,3 +199,30 @@ async def load_experience(sessionmaker, profile: str, embedder: str, limit: int 
         return list((await s.execute(select(ExperienceRow).where(
             ExperienceRow.profile == profile, ExperienceRow.embedder == embedder)
             .order_by(ExperienceRow.id).limit(limit))).scalars().all())
+
+
+async def get_setting(sessionmaker, key: str, default):
+    from app.db.models import AppSetting
+
+    async with sessionmaker() as s:
+        row = await s.get(AppSetting, key)
+    return default if row is None else row.value.get("v", default)
+
+
+async def set_setting(sessionmaker, key: str, value) -> None:
+    from app.db.models import AppSetting
+
+    async with sessionmaker() as s:
+        row = await s.get(AppSetting, key)
+        if row is None:
+            s.add(AppSetting(key=key, value={"v": value}))
+        else:
+            row.value = {"v": value}
+        await s.commit()
+
+
+async def key_ids_of(sessionmaker, user_id: int) -> set[int]:
+    from app.db.models import ApiKey
+
+    async with sessionmaker() as s:
+        return set((await s.execute(select(ApiKey.id).where(ApiKey.user_id == user_id))).scalars().all())

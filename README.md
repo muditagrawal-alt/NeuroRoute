@@ -525,7 +525,8 @@ Each full run also seeds `backend/artifacts/experience-<profile>-<embedder>.npz`
 | `GET /v1/stats/stream` | Live events (SSE) for the dashboard |
 | `POST /v1/feedback` | `{trace_id, rating, correct}`, fed into the experience memory |
 | `GET /v1/providers/health` | Quota usage and circuit state per model |
-| `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Console accounts. The first account becomes the admin. Sessions are HTTP-only cookies. |
+| `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Console accounts. The owner comes from `NR_ADMIN_EMAIL`; without one, the first account becomes the admin. Sessions are HTTP-only cookies. |
+| `GET/POST /v1/admin/users`, `PATCH/DELETE /v1/admin/users/{id}`, `PUT /v1/admin/signup` | Admin session only: list and add accounts, change roles, suspend, delete, open or close sign-ups. |
 | `GET /v1/keys`, `POST /v1/keys`, `DELETE /v1/keys/{id}` | Self-service API keys for the signed-in account (shown once, stored hashed) |
 | `GET /v1/stats/timeseries?window=24h` | Requests, cost, baseline and latency per time bucket (console charts) |
 | `POST /admin/keys` | Create an API key without an account (`x-admin-token`) |
@@ -561,8 +562,12 @@ One Docker image serves the website (`/`), the console (`/app`, sign-in at `/log
 Production defaults baked into the image: `NR_ENV=production` (the dev key is refused, and admin endpoints need a
 real `ADMIN_TOKEN`), cloud profile, local CPU embeddings.
 
-Accounts: the first account created on a deployment becomes its admin and sees all traffic; later accounts see
-their own. Set `NR_ALLOW_SIGNUP=false` once your team has signed up. `USER_RPM` and `USER_DAILY_CAP` limit each
+Accounts: set `NR_ADMIN_EMAIL` and `NR_ADMIN_PASSWORD` and that owner account exists as an admin from the
+first start (change the password there and restart to reset it). Without them, the first account created
+becomes the admin. Admins see all traffic and get an Admin page in the console: add accounts, change roles,
+suspend (ends sessions, refuses the account's keys), delete, filter traces by account, and open or close
+sign-ups (this switch overrides `NR_ALLOW_SIGNUP`). Members see their own traffic. An admin can't change their
+own account, so a deployment always keeps one. `USER_RPM` and `USER_DAILY_CAP` limit each
 account's requests to protect the shared free-tier quotas.
 
 Optional settings:

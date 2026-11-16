@@ -21,7 +21,7 @@ from app.core.auth import (
 )
 from app.core.passwords import hash_password, verify_password
 from app.db.models import ApiKey, SessionRow, User
-from app.db.repo import iso_utc
+from app.db.repo import get_setting, iso_utc
 
 router = APIRouter()
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -43,8 +43,14 @@ class KeyRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+async def signup_open(services) -> bool:
+    """The admin's switch in the console wins over the NR_ALLOW_SIGNUP default."""
+    return bool(await get_setting(services.sessionmaker, "signup_open", services.settings.nr_allow_signup))
+
+
 def _user_dict(u: User) -> dict:
-    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "created_at": iso_utc(u.created_at)}
+    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "disabled": bool(u.disabled),
+            "created_at": iso_utc(u.created_at)}
 
 
 def _key_dict(k: ApiKey) -> dict:
@@ -71,7 +77,7 @@ def _throttle(request: Request, what: str) -> None:
 @router.post("/auth/signup", status_code=201)
 async def signup(body: SignupRequest, request: Request, response: Response):
     services = request.app.state.services
-    if not services.settings.nr_allow_signup:
+    if not await signup_open(services):
         raise HTTPException(403, "sign-up is disabled on this deployment")
     _throttle(request, "signup")
     email = body.email.strip().lower()
@@ -106,6 +112,8 @@ async def login(body: LoginRequest, request: Request, response: Response):
         ok = await asyncio.to_thread(verify_password, body.password, user.password_hash if user else None)
         if not ok or user is None:
             raise HTTPException(401, "wrong email or password")
+        if user.disabled:
+            raise HTTPException(403, "this account is suspended; contact the administrator")
         await s.execute(delete(SessionRow).where(SessionRow.expires_at < datetime.now(UTC)))
         token = await create_session(s, user, services.settings.session_days)
         await s.commit()
@@ -132,9 +140,9 @@ async def session(request: Request):
     if cookie:
         async with request.app.state.services.sessionmaker() as s:
             user = await session_user(s, cookie)
-    settings = request.app.state.services.settings
-    return {"user": _user_dict(user) if user else None, "profile": settings.profile,
-            "signup_open": settings.nr_allow_signup}
+    services = request.app.state.services
+    return {"user": _user_dict(user) if user else None, "profile": services.settings.profile,
+            "signup_open": await signup_open(services)}
 
 
 @router.get("/auth/me")

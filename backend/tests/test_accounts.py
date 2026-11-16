@@ -143,3 +143,72 @@ async def test_databases_from_before_accounts_are_upgraded_on_start(settings, tm
     async with make_client(old) as c, anon(c) as a:
         await signup(a, "root@x.io")
         assert (await a.post("/v1/keys", json={"name": "ci"})).status_code == 201
+
+
+async def test_owner_account_comes_from_the_environment(settings):
+    owned = settings.model_copy(update={"nr_admin_email": "Boss@X.io", "nr_admin_password": "first password"})
+    async with make_client(owned) as c, anon(c) as a:
+        r = await a.post("/auth/login", json={"email": "boss@x.io", "password": "first password"})
+        assert r.status_code == 200 and r.json()["user"]["role"] == "admin"
+        assert (await signup(a, "second@x.io"))["role"] == "member"  # the owner already exists
+    rotated = owned.model_copy(update={"nr_admin_password": "second password"})
+    async with make_client(rotated) as c, anon(c) as a:  # restart with a new password: the old one stops working
+        assert (await a.post("/auth/login", json={"email": "boss@x.io", "password": "first password"})
+                ).status_code == 401
+        assert (await a.post("/auth/login", json={"email": "boss@x.io", "password": "second password"})
+                ).status_code == 200
+
+
+async def test_admin_manages_accounts(settings):
+    owned = settings.model_copy(update={"nr_admin_email": "boss@x.io", "nr_admin_password": "first password"})
+    async with make_client(owned) as c, anon(c) as boss, anon(c) as amy, anon(c) as api:
+        await boss.post("/auth/login", json={"email": "boss@x.io", "password": "first password"})
+        amy_user = await signup(amy, "amy@x.io")
+        assert (await amy.get("/v1/admin/users")).status_code == 403
+        assert (await api.get("/v1/admin/users")).status_code == 401
+        key = (await amy.post("/v1/keys", json={"name": "ci"})).json()["key"]
+        bearer = {"Authorization": f"Bearer {key}"}
+        assert (await amy.post("/v1/chat/completions", json=body(neuroroute={"cache": False}))).status_code == 200
+
+        listing = (await boss.get("/v1/admin/users")).json()
+        rows = {u["email"]: u for u in listing["data"]}
+        assert rows["boss@x.io"]["owner"] and rows["boss@x.io"]["you"]
+        assert rows["amy@x.io"]["requests"] == 1 and rows["amy@x.io"]["keys"] == 2
+        assert listing["overview"]["accounts"] == 2 and listing["overview"]["requests_24h"] == 1
+        only_amy = (await boss.get(f"/v1/traces?user_id={amy_user['id']}")).json()
+        assert only_amy["total"] == 1
+        assert (await boss.get(f"/v1/traces?user_id={rows['boss@x.io']['id']}")).json()["total"] == 0
+        assert (await amy.get(f"/v1/traces?user_id={rows['boss@x.io']['id']}")).json()["total"] == 1  # ignored
+
+        # An admin can't lock themselves out, and the owner is read-only.
+        me = rows["boss@x.io"]["id"]
+        assert (await boss.patch(f"/v1/admin/users/{me}", json={"role": "member"})).status_code == 409
+        assert (await boss.delete(f"/v1/admin/users/{me}")).status_code == 409
+        assert (await boss.patch(f"/v1/admin/users/{amy_user['id']}", json={"role": "admin"})).status_code == 200
+        assert (await amy.patch(f"/v1/admin/users/{me}", json={"disabled": True})).status_code == 409
+        assert (await boss.patch(f"/v1/admin/users/{amy_user['id']}", json={"role": "member"})).status_code == 200
+
+        # Suspension ends the session, blocks sign-in and refuses the account's keys.
+        assert (await boss.patch(f"/v1/admin/users/{amy_user['id']}", json={"disabled": True})).status_code == 200
+        assert (await amy.get("/auth/me")).status_code == 401
+        assert (await amy.post("/auth/login", json={"email": "amy@x.io", "password": "correct horse 1"})
+                ).status_code == 403
+        assert (await api.get("/v1/traces", headers=bearer)).status_code == 403
+        assert (await boss.patch(f"/v1/admin/users/{amy_user['id']}", json={"disabled": False})).status_code == 200
+        assert (await api.get("/v1/traces", headers=bearer)).status_code == 200
+
+        # Sign-ups can be closed from the console; the admin can still add accounts.
+        assert (await boss.put("/v1/admin/signup", json={"open": False})).json() == {"signup_open": False}
+        assert (await api.get("/auth/session")).json()["signup_open"] is False
+        assert (await api.post("/auth/signup", json={"email": "c@x.io", "password": "long enough"})).status_code == 403
+        made = await boss.post("/v1/admin/users", json={"email": "Dan@x.io", "password": "long enough"})
+        assert made.status_code == 201 and made.json()["user"]["role"] == "member"
+        assert (await boss.post("/v1/admin/users", json={"email": "dan@x.io", "password": "long enough"})
+                ).status_code == 409
+        assert (await api.post("/auth/login", json={"email": "dan@x.io", "password": "long enough"})).status_code == 200
+
+        # Deleting revokes the keys and keeps the traces for admins.
+        assert (await boss.delete(f"/v1/admin/users/{amy_user['id']}")).status_code == 200
+        assert (await api.get("/v1/traces", headers=bearer)).status_code == 401
+        assert (await boss.get("/v1/traces")).json()["total"] == 1
+        assert "amy@x.io" not in {u["email"] for u in (await boss.get("/v1/admin/users")).json()["data"]}
