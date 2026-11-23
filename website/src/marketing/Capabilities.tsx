@@ -13,7 +13,7 @@ const CARDS: { icon: Icon; name: string; when: string; rule: string }[] = [
   { icon: Calculator, name: "Arithmetic audit", when: "The answer shows its working.", rule: "every a + b = c recomputed exactly, one repair" },
   { icon: Stack, name: "Self-consistency", when: "A cheap tier is borderline.", rule: "3 samples at T0 must agree" },
   { icon: SealCheck, name: "Cross-family verifier", when: "The prior is uncertain, or the stakes are high.", rule: "another model family returns score + issues" },
-  { icon: ShieldWarning, name: "Guard model", when: "The risk screen flags the prompt.", rule: "Llama Guard second opinion, refusal if severe" },
+  { icon: ShieldWarning, name: "Guard model", when: "The risk screen flags the prompt.", rule: "A safety model's second opinion, refusal if severe" },
   { icon: Database, name: "Verified cache", when: "The same question was already answered and checked.", rule: "only confident answers, numbers and names must match" },
 ];
 

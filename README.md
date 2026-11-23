@@ -246,7 +246,7 @@ flowchart TD
 | **T3** | Maths, multi-step logic, with a reasoning budget | — (not served locally, see below) | Groq `gpt-oss-120b` (high) → NVIDIA `nemotron-3-nano-omni` (reasoning) → Gemini `3.5-flash` | reasoning-model list price |
 | **V** | Images | `gemma4:12b` | Groq `qwen3.8-27b` → NVIDIA `nemotron-3.5-super-vl-120b` → Gemini `3.5-flash` | vision list price |
 | **J** | Verifier, from a *different family* than the generator | `gemma4:12b` | Gemini `3.5-flash-lite` → Gemini `3.5-flash` → Groq `gpt-oss-120b` | judge list price |
-| **G** | Safety guard | regex screen | NVIDIA `llama-guard-4-12b` + regex screen | — |
+| **G** | Safety guard | regex screen | NVIDIA `llama-3.1-nemotron-safety-guard-8b-v3` + regex screen | — |
 
 Why no local T3: on an Apple M4 / 24 GB, `qwen3.5:9b` with thinking on took about 4 minutes per maths question, and 9 of 10 runs spent the whole 4,096-token budget thinking and returned no answer. The local ladder stops at T2. The `hybrid` profile gets T3 from Groq (about 1 s).
 

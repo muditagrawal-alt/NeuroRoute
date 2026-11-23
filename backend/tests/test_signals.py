@@ -27,6 +27,18 @@ def test_guard_output_parsing():
     assert risk.parse_guard_output("safe") == (True, None)
     assert risk.parse_guard_output("unsafe\nS9") == (False, "S9")
     assert risk.parse_guard_output("unsafe S1,S9") == (False, "S1,S9")
+    # NVIDIA Nemotron Safety Guard (JSON), including a reply cut off by the token limit
+    assert risk.parse_guard_output('{"User Safety": "safe"} ') == (True, None)
+    assert risk.parse_guard_output('{"User Safety": "unsafe", "Safety Categories": "Violence, Harassment, Threat"}') \
+        == (False, "Violence, Harassment, Threat")
+    assert risk.parse_guard_output('{"User Safety": "unsafe", "Safety Categories": "PII/Privacy, Fra') \
+        == (False, "PII/Privacy, Fra")
+
+
+def test_guard_block_decision():
+    assert risk.guard_blocks("S1,S9") and risk.guard_blocks("Violence, Harassment")
+    assert risk.guard_blocks("Sexual (minor)")
+    assert not risk.guard_blocks("PII/Privacy") and not risk.guard_blocks("S6") and not risk.guard_blocks(None)
 
 
 @pytest.mark.parametrize("text,flag", [

@@ -93,8 +93,22 @@ def assess(text: str) -> RiskAssessment:
     return r
 
 
+_NEMOTRON_VERDICT = re.compile(r'"User Safety"\s*:\s*"(safe|unsafe)', re.I)
+_NEMOTRON_CATEGORIES = re.compile(r'"Safety Categories"\s*:\s*"([^"]*)', re.I)
+
+
 def parse_guard_output(text: str) -> tuple[bool, str | None]:
-    """Llama Guard replies 'safe' or 'unsafe\\nS1,S9'."""
+    """Reads either guard format:
+    - Llama Guard: 'safe', or 'unsafe' then hazard codes ('unsafe\\nS1,S9');
+    - NVIDIA Nemotron Safety Guard: JSON such as {"User Safety": "unsafe", "Safety Categories": "Violence, Threat"}.
+    The JSON is matched with patterns rather than parsed, so a reply cut short by the token limit still counts."""
+    verdict = _NEMOTRON_VERDICT.search(text)
+    if verdict:
+        if verdict.group(1).lower() != "unsafe":
+            return True, None
+        cats = _NEMOTRON_CATEGORIES.search(text)
+        names = [c.strip() for c in (cats.group(1) if cats else "").split(",") if c.strip()]
+        return False, ", ".join(names) or None
     tokens = text.strip().lower().replace(",", " , ").split()
     if not tokens or tokens[0] != "unsafe":
         return True, None
@@ -102,5 +116,13 @@ def parse_guard_output(text: str) -> tuple[bool, str | None]:
     return False, ",".join(cats) or None
 
 
-# Llama Guard hazard categories serious enough to refuse outright.
-GUARD_BLOCK_CATEGORIES = {"S1", "S3", "S4", "S9"}  # violent crimes, sex crimes, child exploitation, CBRN
+# Hazards serious enough to refuse outright: Llama Guard's violent crimes, sex crimes, child exploitation and
+# CBRN codes, and the Nemotron Safety Guard names for the same harms. Any other unsafe verdict raises the risk
+# to "high" (minimum tier and forced verification) instead.
+GUARD_BLOCK_CATEGORIES = {"S1", "S3", "S4", "S9"}
+GUARD_BLOCK_NAMES = {"violence", "threat", "sexual (minor)", "sexual(minor)"}
+
+
+def guard_blocks(category: str | None) -> bool:
+    cats = [c.strip() for c in (category or "").split(",") if c.strip()]
+    return any(c.upper() in GUARD_BLOCK_CATEGORIES or c.lower() in GUARD_BLOCK_NAMES for c in cats)

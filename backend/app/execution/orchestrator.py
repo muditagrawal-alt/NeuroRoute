@@ -21,7 +21,7 @@ from app.providers.registry import LADDER, Registry
 from app.routing import features as feat_mod
 from app.routing.planner import ExecutionPlan, build_plan, max_tokens_for
 from app.routing.policy import RouteOptions, preset_for
-from app.routing.risk import GUARD_BLOCK_CATEGORIES, PII_PATTERNS, RiskAssessment, assess, parse_guard_output
+from app.routing.risk import PII_PATTERNS, RiskAssessment, assess, guard_blocks, parse_guard_output
 from app.routing.shield import shield
 from app.telemetry.trace import Step, Trace
 
@@ -290,14 +290,14 @@ class Orchestrator:
         if risk.level == "low" or not self.settings.nr_use_guard_model or not self.registry.has_tier("G"):
             return
         try:
-            res = await self._llm(trace, "guard", "G", [{"role": "user", "content": text}], 0, max_tokens=20)
+            # 64 tokens: room for the JSON verdict and category list of Nemotron Safety Guard.
+            res = await self._llm(trace, "guard", "G", [{"role": "user", "content": text}], 0, max_tokens=64)
         except AllProvidersFailed:
             return
         safe, category = parse_guard_output(res.text)
         trace.steps[-1].detail.update(safe=safe, category=category)
         if not safe:
-            cats = set((category or "").replace(" ", "").split(","))
-            if cats & GUARD_BLOCK_CATEGORIES:
+            if guard_blocks(category):
                 risk.raise_to("blocked", f"guard model flagged {category}")
             else:
                 risk.raise_to("high", f"guard model flagged {category or 'unsafe'}")

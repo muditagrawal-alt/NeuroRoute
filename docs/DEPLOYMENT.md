@@ -19,7 +19,7 @@ NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway and the 
 |---|---|---|
 | `GROQ_API_KEY` | console.groq.com/keys | Primary generator for every tier (fastest). Free tier: per model, 1,000 requests/day and 8,000 tokens/minute. |
 | `GEMINI_API_KEY` | aistudio.google.com/apikey | Independent verifier (different model family) and fallback. |
-| `NVIDIA_API_KEY` | build.nvidia.com | Failover capacity, vision, reasoning, Llama Guard safety model. |
+| `NVIDIA_API_KEY` | build.nvidia.com | Failover capacity, vision, reasoning, Nemotron Safety Guard model. |
 | `ADMIN_TOKEN` | any long random string | Required in production to create API keys (`POST /admin/keys`). |
 | `PUBLIC_DEMO_KEY` *(optional)* | any string, e.g. `nr_demo_2026` | Turns on the "Try it now" box on the home page: visitors send a real request without an account. Rate-limited per IP and per day. |
 | `DATABASE_URL` *(optional)* | neon.tech (free) | Without it the app uses SQLite on the container disk, which free hosts wipe on restart. |
