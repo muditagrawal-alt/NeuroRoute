@@ -47,7 +47,7 @@ function LiveDemo() {
       <div className="border-b border-line px-5 py-4">
         <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">Request</p>
         <p className="mt-2 min-h-[3.2em] text-[15px] leading-relaxed">
-          {reduce ? demo.prompt : <TextType key={idx} text={demo.prompt} typingSpeed={22} loop={false} showCursor={n === -2} cursorStyle="bar" cursorColor="var(--accent)" />}
+          {reduce ? demo.prompt : <TextType as="span" key={idx} text={demo.prompt} typingSpeed={22} loop={false} showCursor={n === -2} cursorStyle="bar" cursorColor="var(--accent)" />}
         </p>
       </div>
       <div className="overflow-x-auto px-5 py-4"><PathwayGraph state={state} /></div>

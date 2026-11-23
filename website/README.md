@@ -7,6 +7,7 @@ and ScrollTrigger, Motion, a canvas dot grid), Motion scroll-linked transforms, 
 ```bash
 npm install
 npm run dev          # http://localhost:5173, API calls proxied to a gateway on :8000
+                     # (another port: GATEWAY_URL=http://localhost:8010 npm run dev)
 npm run build        # type-check + static build in dist/
 npm run sync-data    # refresh src/data/bench.json from ../bench/results after a benchmark run
 npm run clean        # delete dist/ (builds don't empty it, so a running gateway never loses files mid-session)

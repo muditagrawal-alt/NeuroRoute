@@ -2,8 +2,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Served at "/" by the gateway. In development, API calls are proxied to a gateway on port 8000.
-const gateway = { target: "http://localhost:8000", changeOrigin: false };
+// Served at "/" by the gateway. In development, API calls are proxied to a gateway on port 8000, or to
+// GATEWAY_URL when that port is taken (GATEWAY_URL=http://localhost:8010 npm run dev).
+const gateway = { target: process.env.GATEWAY_URL || "http://localhost:8000", changeOrigin: false };
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: "/",

@@ -41,7 +41,8 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-sm">
-        <thead><tr className="text-xs text-muted">{head.map((h) => <th key={h} className="pb-2 pr-4 font-normal">{h}</th>)}</tr></thead>
+        {/* Two-column fact lists pass blank headings: render no header row for them. */}
+        {head.some(Boolean) && <thead><tr className="text-xs text-muted">{head.map((h, i) => <th key={i} className="pb-2 pr-4 font-normal">{h}</th>)}</tr></thead>}
         <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-line align-top">{r.map((c, j) => <td key={j} className="py-3 pr-4">{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
