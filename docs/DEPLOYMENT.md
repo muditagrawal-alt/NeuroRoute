@@ -1,142 +1,112 @@
-# Deploying NeuroRoute
+# Deployment and operations
 
-NeuroRoute ships as **one Docker image**: the OpenAI-compatible gateway and the web app (website at `/`, sign-in at
-`/login`, console at `/app`, built from `website/` in a Node build stage) run in one process. A deployment needs three free API keys and, optionally, a free Postgres database.
+NeuroRoute runs as one Docker image: FastAPI serves the OpenAI-compatible API, and the same container serves the built React website and console. The image can run behind any HTTPS reverse proxy.
 
-```
-                ┌──────────────── one container (Dockerfile at repo root) ────────────────┐
- browser ─────► │  / website · /app console · /v1/* OpenAI-compatible API · /healthz     │
- OpenAI SDK ──► │  routing · tools · verifier · cache · experience memory (in-process)    │──► Groq / Gemini / NVIDIA
-                └───────────────────────────────┬─────────────────────────────────────────┘
-                                                │ DATABASE_URL (optional)
-                                                ▼
-                               Postgres (Neon free tier): traces, API keys, learned experience
-```
+The current hosted setup separates static delivery from inference:
 
-## 1. What you need
+- [Web app](https://neuroroute-navy.vercel.app) is served by Vercel.
+- The API runs on an OCI VM behind Caddy with HTTPS at [141.148.177.181.nip.io](https://141.148.177.181.nip.io).
+- Vercel rewrites API paths to the OCI origin. The browser remains on the Vercel origin.
 
-| Item | Where | Notes |
-|---|---|---|
-| `GROQ_API_KEY` | console.groq.com/keys | Primary generator for every tier (fastest). Free tier: per model, 1,000 requests/day and 8,000 tokens/minute. |
-| `GEMINI_API_KEY` | aistudio.google.com/apikey | Independent verifier (different model family) and fallback. |
-| `NVIDIA_API_KEY` | build.nvidia.com | Failover capacity, vision, reasoning, Nemotron Safety Guard model. |
-| `ADMIN_TOKEN` | any long random string | Required in production to create API keys (`POST /admin/keys`). |
-| `PUBLIC_DEMO_KEY` *(optional)* | any string, e.g. `nr_demo_2026` | Turns on the "Try it now" box on the home page: visitors send a real request without an account. Rate-limited per IP and per day. |
-| `DATABASE_URL` *(optional)* | neon.tech (free) | Without it the app uses SQLite on the container disk, which free hosts wipe on restart. |
+The hosted API currently has no model-provider credentials configured. Health checks and the UI work, but chat completion requests need provider credentials before they can run inference.
 
-The model IDs in `backend/config/models.yaml` were checked against the providers' live catalogues with free keys.
-Catalogues change. If a model disappears, the quota manager fails over to the next model in that tier, and
-`uv run python ../scripts/check_providers.py` shows which entries to update.
+## Production configuration
 
-## 2. Environment variables
+Production startup is deliberately fail-closed:
 
-| Variable | Production value | Meaning |
-|---|---|---|
-| `NR_ENV` | `production` (image default) | Disables the well-known dev key `nr_dev_local`, and disables admin endpoints until `ADMIN_TOKEN` is set |
-| `NR_MODELS_FILE` | `models.yaml` (image default) | Cloud profile. `models.hybrid.yaml` adds local Ollama tiers (needs `OLLAMA_BASE_URL`). |
-| `NR_EMBEDDER` | `fastembed` (image default) | Local CPU embeddings (bge-small), baked into the image |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY` | your keys | Mark as secrets on the host |
-| `ADMIN_TOKEN` | random string | `x-admin-token` header for `/admin/keys` |
-| `PUBLIC_DEMO_KEY` | optional | Enables the no-account live demo on the home page |
-| `DEMO_RPM_PER_IP`, `DEMO_DAILY_CAP`, `DEMO_MAX_TOKENS` | `8`, `300`, `1024` | Limits for the demo key |
-| `DATABASE_URL` | `postgresql://…?sslmode=require` | Neon/Supabase URLs work as-is (SSL params are translated for asyncpg) |
-| `NR_REDIS_URL` | empty by default | Optional Redis Pub/Sub for live event fan-out and per-key memory invalidation across replicas. It does not share provider quotas, rate limits, or answer-cache entries. |
-| `CORS_ORIGINS` | `*` or your site | Only matters if another site calls the API from a browser |
-| `PORT` | set by the host | Defaults to 7860 |
+- Development API keys are always rejected.
+- Account signup defaults to closed. Set **NR_ALLOW_SIGNUP=true** only when an active admin already exists and public signup is intended.
+- A new production database must have **NR_ADMIN_EMAIL** and an **NR_ADMIN_PASSWORD** of at least eight characters. Otherwise startup requires an existing active admin and exits with a configuration error.
+- Bundled Acme Cloud example policies load in development only. Set **NR_LOAD_SAMPLE_DOCS=true** only for a demo. A custom **DOCS_DIR** is indexed in any environment.
 
-## 3. Option A: Hugging Face Spaces (recommended free host)
+Create .env from [.env.example](../.env.example). Keep provider credentials and admin passwords in the host's secret store; never commit them.
 
-The free CPU tier has enough memory for the embedding model. The Space sleeps after a period of inactivity
-and wakes on the next visit.
+| Variable | Purpose |
+|---|---|
+| NR_ENV | Set to production on public deployments. |
+| NR_ADMIN_EMAIL, NR_ADMIN_PASSWORD | Bootstrap the owner account on first start. The password is reapplied on each start. |
+| NR_ALLOW_SIGNUP | Optional override. Defaults to open in development and closed in production. |
+| NR_MODELS_FILE | Model registry: models.yaml for cloud providers, models.local.yaml for Ollama, or models.hybrid.yaml. |
+| GROQ_API_KEY, GEMINI_API_KEY, NVIDIA_API_KEY | Optional provider credentials. A registry entry is available only when its provider is configured. |
+| NR_EMBEDDER | auto, fastembed, or hashing. Use hashing on small-memory hosts. |
+| DATABASE_URL | Postgres is recommended for persistent accounts, sessions, traces, keys, and learned experience. SQLite is suitable for local use or a single VM with a persistent volume. |
+| DOCS_DIR | Directory for Markdown knowledge documents. Mount persistent storage here in production so admin uploads survive container replacement. |
+| NR_LOAD_SAMPLE_DOCS | Opt in to bundled demo policies. Defaults to false in production and true in development. |
+| NR_REDIS_URL | Optional Redis Pub/Sub for event fan-out and per-key memory invalidation across replicas. |
+| FORWARDED_ALLOW_IPS | Trusted reverse-proxy addresses or CIDRs. Defaults to local/private networks; set the exact proxy range when it runs elsewhere. Never use * on a publicly reachable container. |
+| ADMIN_TOKEN | Optional headless token for POST /admin/keys. The console uses the owner session instead. |
+| PUBLIC_DEMO_KEY | Optional shared key for the public demo. It enables unauthenticated usage and should be paired with conservative demo limits. |
+| CORS_ORIGINS | Comma-separated origins for browser clients hosted on a different origin. Same-origin console calls do not require CORS. |
 
-1. huggingface.co → **New Space** → SDK **Docker** → blank template → create (e.g. `you/neuroroute`).
-2. Space → **Settings → Variables and secrets**: add `GROQ_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY`,
-   `ADMIN_TOKEN` (secrets), and optionally `PUBLIC_DEMO_KEY` and `DATABASE_URL`.
-3. Push the code, either way:
-   - **From GitHub (once the repo exists):** add repository secret `HF_TOKEN` (a write token from
-     huggingface.co/settings/tokens) and repository variable `HF_SPACE=you/neuroroute`, then run the
-     **deploy-hf-space** workflow (Actions tab → Run workflow). It pushes a clean snapshot with the Space
-     README from `deploy/huggingface/README.md`.
-   - **By hand:** `git clone https://huggingface.co/spaces/you/neuroroute`, copy the project in, replace its
-     `README.md` with `deploy/huggingface/README.md`, commit and push.
-4. Add `NR_ADMIN_EMAIL` and `NR_ADMIN_PASSWORD` as Space secrets: that owner account is created as the admin on
-   start, so nobody can claim the deployment by signing up first. (Without them, the first account created
-   becomes the admin.) Sign in at `https://you-neuroroute.hf.space/login`; close sign-ups from the console's
-   Admin page if nobody else should join.
+## Local development
 
-## 4. Option B: Render
+Requirements: Python 3.11+, uv, Node.js 24+, and (for local model inference) Ollama.
 
-`render.yaml` is a Blueprint. render.com → **New → Blueprint** → pick the repo. Render generates `ADMIN_TOKEN`
-and asks for the keys and `DATABASE_URL`. The health check is `/healthz`. The free instance has little memory.
-If it runs out while loading the embedding model, use a larger instance or Hugging Face Spaces.
+    cp .env.example .env
+    cd backend
+    uv sync --group dev
+    cd ../website
+    npm ci
+    npm run build
+    cd ../backend
+    uv run uvicorn app.main:app --reload --port 8000
 
-## 5. Option C: any Docker host (Railway, Fly.io, Cloud Run, a VPS)
+Open http://localhost:8000. The development profile defaults to Ollama. Pull the models listed in backend/config/models.local.yaml and keep Ollama running to use local inference. The API and console can also start without model credentials for health checks and UI work.
 
-```bash
-docker build -t neuroroute .
-docker run -p 7860:7860 --env-file .env -e NR_ENV=production neuroroute
-```
+To use cloud providers, add the relevant keys to .env, set NR_MODELS_FILE=models.yaml (or models.hybrid.yaml), then run uv run python ../scripts/check_providers.py from backend/.
 
-Production-like stack locally (gateway + Postgres):
+## Build and test
 
-```bash
-docker compose up --build          # → http://localhost:8000
-```
+Run the same core checks as CI:
 
-`docker-compose.yml` forces the cloud profile inside the container. To use the hybrid profile with Ollama on
-your machine, set `NR_MODELS_FILE_DOCKER=models.hybrid.yaml`. The container reaches the host's Ollama at
-`host.docker.internal:11434`.
+    cd backend
+    uv run --group dev ruff check app tests ../bench ../scripts
+    uv run --group dev pytest -q
+    cd ../website
+    npm ci
+    npm run build
+    cd ..
+    docker build -t neuroroute:local .
 
-## 6. Database (Neon, free)
+The GitHub Actions workflow also builds the Docker image and smoke-tests health, the static site, a client-side route, session behavior, and unknown API paths. A successful website build alone does not verify API rewrites or container startup.
 
-1. neon.tech → create a project → copy the connection string (`postgresql://…?sslmode=require&channel_binding=require`).
-2. Set it as `DATABASE_URL`. Tables are created on first start.
+## Docker deployment
 
-It stores accounts and sessions, traces, API keys, and the **experience learned online**. Without a
-database, a restart wipes everything the router learned since deploy.
+Build the image and provide production secrets through the runtime environment. For a single-node SQLite setup,
+set NR_ENV=production, owner credentials, DATABASE_URL=sqlite+aiosqlite:////app/backend/data/neuroroute.db, and
+DOCS_DIR=/app/backend/data/docs in .env:
 
-## 7. After deploying
+    docker build -t neuroroute .
+    docker volume create neuroroute-data
+    docker run -d --name neuroroute -p 7860:7860 --env-file .env -v neuroroute-data:/app/backend/data neuroroute
 
-```bash
-curl https://<host>/healthz                                   # providers, tiers, embedder, memory size
-# API keys: sign in and create them under Console → API keys. Or, without an account:
-curl -X POST https://<host>/admin/keys -H "x-admin-token: $ADMIN_TOKEN" \
-     -H "content-type: application/json" -d '{"name": "team"}'   # → {"key": "nr_live_…"}
-NR_API_KEY=nr_live_… uv run python scripts/demo.py https://<host>/v1   # 7 very different requests
-```
+The reverse proxy should terminate TLS and forward the original scheme and client address. Keep port 7860 private where possible. The container trusts forwarded headers only from configured proxy CIDRs. Avoid exposing the API directly with an unrestricted proxy-header trust setting.
 
-Before a live demo:
-- open the site a few minutes early so a sleeping Space wakes up;
-- check **Console → Providers**: every tier should show "available".
+For local development with Postgres, run docker compose up --build. The Compose service includes a named database volume. Production deployments should back up the database and knowledge directory independently.
 
-## 8. Seeding the cloud router's memory (optional)
+## Vercel and OCI
 
-The experience memory shipped in `backend/artifacts/` was measured on the **local** Ollama ladder. It doesn't
-transfer to Groq/NVIDIA/Gemini models. In the cloud the router starts from its heuristic prior and learns from
-verified traffic. To start from measured outcomes instead, run the benchmark once against the cloud profile.
-It uses about 1,000 free-tier calls, waits out rate limits, and takes roughly an hour:
+The Vercel project uses website/ as its Root Directory and website/vercel.json to proxy API paths to the OCI origin. The root .vercelignore keeps the upload allowlisted to website sources and excludes local environment files, databases, dependencies, and build output.
 
-```bash
-cd backend
-uv sync --extra ml
-uv run python ../bench/run_bench.py --models models.yaml --embedder fastembed --primary-only
-```
+For a direct CLI deployment, run from the repository root:
 
-This writes `backend/artifacts/experience-cloud-fastembed_bge_small_en_v1_5.npz` (and `confidence-cloud.json` if
-the learned combiner wins). The image copies them at build time.
+    vercel --cwd "$PWD" --prod --yes --project neuroroute --scope <vercel-workspace>
 
-## 9. Operational notes
+OCI hosts the backend in an isolated VM and network, with Caddy handling HTTPS. Keep the API container on an internal Docker network behind Caddy; only ports 80 and 443 should be reachable publicly. The current VM uses a single instance and SQLite on a block volume. It is a small single-node deployment, not a highly available or horizontally scaled setup. Use Postgres, persistent document storage, backups, and shared rate-limit/quota state before serving production customer workloads.
 
-- **Multi-replica state.** Set `NR_REDIS_URL` to share live dashboard events and invalidate stale per-key
-  experience-memory snapshots across replicas. Provider quotas, circuit breakers, rate-limit counters, and
-  answer-cache entries remain local to each process, so replicas can still exceed a provider-wide budget or
-  return different cache results.
-- **Public demo privacy.** Prompt previews (first 200 characters, PII-masked) appear on the Live and Traces
-  pages for everyone using the demo key. Tell users not to paste anything sensitive.
-- **Public demo abuse.** The per-IP limit trusts the proxy's `X-Forwarded-For`, which a determined client can
-  spoof; the daily cap (`DEMO_DAILY_CAP`) is the hard bound on total demo traffic, so keep it below your free
-  quotas. Demo feedback is recorded but never trains the router, and feedback is accepted only from the API key
-  that made the request, so nobody can poison the experience memory with fake ratings.
-- **Secrets.** `.env` is in `.gitignore` and `.dockerignore`. Provider keys live only in the host's secret store.
-- **Free-tier limits change.** The quota manager reads Groq's live rate-limit headers and honours `Retry-After`.
-  A model that is gone or out of quota trips its circuit breaker, and traffic moves to the next provider.
+After each API deployment, verify both the direct origin and the Vercel proxy:
+
+    curl -fsS https://141.148.177.181.nip.io/healthz
+    curl -fsS https://neuroroute-navy.vercel.app/healthz
+    curl -fsS https://neuroroute-navy.vercel.app/auth/session
+    curl -fsS https://neuroroute-navy.vercel.app/app/traces >/dev/null
+
+The health response reports configured providers, active tiers, embedder, and indexed document chunks. An empty provider list means model calls are not ready.
+
+## Data and scaling
+
+- Traces include a PII-masked prompt preview, routing decisions, model/provider names, timings, token counts, and estimated cost. Set retention and access policies appropriate to your users.
+- SQLite, provider quotas, circuit breakers, rate limits, the answer cache, and event queues are process-local. Redis shares only live events and invalidates per-key memory snapshots; it does not coordinate provider quotas or rate limits.
+- A single worker is intentional because several routing components are process-local. Before adding replicas, move state that must be consistent across workers to shared services.
+- Back up Postgres and the configured knowledge directory. The image filesystem is not a durable data store.
+- Free-tier provider quotas and hosting plans change. Verify current limits with each provider and host before relying on them.
