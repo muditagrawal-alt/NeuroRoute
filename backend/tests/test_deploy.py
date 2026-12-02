@@ -31,7 +31,8 @@ def body(content="Rephrase: thanks for the help", **extra):
 
 async def test_production_refuses_default_dev_key_and_admin_token(settings):
     prod = settings.model_copy(update={"nr_env": "production", "dev_api_key": "nr_dev_local",
-                                       "admin_token": "change-me"})
+                                       "admin_token": "change-me", "nr_admin_email": "owner@example.com",
+                                       "nr_admin_password": "owner-password-123"})
     async with make_client(prod, key="nr_dev_local") as c:
         assert (await c.post("/v1/chat/completions", json=body())).status_code == 401
         r = await c.post("/admin/keys", json={"name": "x"}, headers={"x-admin-token": "change-me"})
@@ -40,18 +41,34 @@ async def test_production_refuses_default_dev_key_and_admin_token(settings):
 
 
 async def test_production_refuses_custom_dev_key(settings):
-    prod = settings.model_copy(update={"nr_env": "production", "dev_api_key": "custom-dev-key"})
+    prod = settings.model_copy(update={"nr_env": "production", "dev_api_key": "custom-dev-key",
+                                       "nr_admin_email": "owner@example.com",
+                                       "nr_admin_password": "owner-password-123"})
     async with make_client(prod, key="custom-dev-key") as c:
         assert (await c.post("/v1/chat/completions", json=body())).status_code == 401
 
 
 async def test_production_with_real_admin_token_can_issue_keys(settings):
-    prod = settings.model_copy(update={"nr_env": "production", "admin_token": "s3cret-admin"})
+    prod = settings.model_copy(update={"nr_env": "production", "admin_token": "s3cret-admin",
+                                       "nr_admin_email": "owner@example.com",
+                                       "nr_admin_password": "owner-password-123"})
     async with make_client(prod) as c:
         r = await c.post("/admin/keys", json={"name": "team"}, headers={"x-admin-token": "s3cret-admin"})
         key = r.json()["key"]
         r = await c.post("/v1/chat/completions", json=body(), headers={"Authorization": f"Bearer {key}"})
         assert r.status_code == 200
+
+
+async def test_signup_defaults_to_closed_in_production_and_open_in_development(settings):
+    async with make_client(settings) as c:
+        assert (await c.get("/auth/session")).json()["signup_open"] is True
+
+    prod = settings.model_copy(update={"nr_env": "production", "nr_admin_email": "owner@example.com",
+                                       "nr_admin_password": "owner-password-123"})
+    async with make_client(prod) as c:
+        assert (await c.get("/auth/session")).json()["signup_open"] is False
+        assert (await c.post("/auth/signup", json={"email": "new@example.com", "password": "long password"})
+                ).status_code == 403
 
 
 async def test_public_demo_key_is_rate_limited_and_restricted(settings):
