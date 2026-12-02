@@ -52,7 +52,7 @@ The challenge is to build a system that, for **every input**, decides:
 |---|---|
 | Which model runs | Complexity estimator → tier ladder T0–T3 (+ V vision, J verifier, G guard) |
 | Is retrieval needed? | Doc-similarity feature → `retrieve` node |
-| Is vision/audio needed? | Modality detection → `V` tier (multimodal model) |
+| Is vision/audio needed? | Modality detection → modality-capable `V` candidates; support is declared per model |
 | Should an external tool run? | Freshness → `web_search`; private-doc similarity → `retrieve`; maths → exact arithmetic check of the answer |
 | Should another model verify? | Risk level + estimator uncertainty → cross-family `verify` node |
 | How much compute budget? | Per-request budget: LLM calls, shadow-$ cost, latency SLA, reasoning effort |
@@ -163,17 +163,18 @@ documentation; ◐ means partial.
 | Per-request decision trace (why this pathway, cost, latency) | ✅ | ◐ chosen model | ◐ chosen model | ◐ logs | ◐ headers / metrics | ❌ | ◐ |
 | Shown to beat fixed baselines on cost *and* quality | ✅ our cross-validated benchmark (section 7) | ❌ not in LLMRouterBench or ARB (independent) | ❌ not in ARB (independent) | — (no quality routing) | ◐ vendor results | ◐ own benchmarks; weak out of distribution | ✅ own paper (+14.6 % on xRouteBench) |
 | OpenAI API incl. tools and JSON mode | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ |
-| Token-by-token streaming | ◐ streams the checked answer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Token-by-token streaming | ◐ live for unchecked zero-escalation plans; otherwise buffered until checks finish | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Runs fully offline / self-hosted, no markup | ✅ local Ollama, one Docker image | ❌ hosted | ❌ Azure only | ✅ | ✅ (Kubernetes-grade) | ✅ | ✅ |
 | Model and provider coverage | ◐ Groq, Gemini, NVIDIA, Ollama (any OpenAI-compatible endpoint via YAML) | ✅ 500+ models | ◐ Azure models | ✅ 100+ providers | ✅ | ◐ 2 models | ✅ |
-| Production scale-out (shared state, HA) | ❌ single process (hackathon build) | ✅ | ✅ | ✅ | ✅ | ◐ | ◐ |
+| Production scale-out (shared state, HA) | ◐ Redis shares events and memory invalidations; quotas and cache stay local | ✅ | ✅ | ✅ | ✅ | ◐ | ◐ |
 
 **Where NeuroRoute is ahead:** it is the only one that checks the answer and decides, per request and with a
 cost model, whether more compute is worth it. In our benchmark that put it above every fixed pipeline on the
 cost/quality frontier (section 7), which is exactly where the October 2026 router benchmark found commercial
 routers falling short.
 **Where others are ahead:** model catalogue size (OpenRouter, LiteLLM), production scale-out and operational
-maturity, and token-by-token streaming. NeuroRoute deliberately streams only after the check passes.
+maturity, and broader streaming support. NeuroRoute streams directly only when the plan has no checks or
+escalation; plans that need verification are buffered until the checked answer is ready.
 
 ---
 
@@ -527,13 +528,14 @@ Each full run also seeds `backend/artifacts/experience-<profile>-<embedder>.npz`
 | `GET /v1/providers/health` | Quota usage and circuit state per model |
 | `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Console accounts. The owner comes from `NR_ADMIN_EMAIL`; without one, the first account becomes the admin. Sessions are HTTP-only cookies. |
 | `POST /v1/route/plan` | Dry run: the pathway the router would choose for a request (tier, context, verification, risk, shield flags). No model is called and nothing is recorded. |
+| `POST /v1/shadow/replay` | Plan-only batch replay: estimated adaptive cost, fixed-pipeline cost, tier mix and estimated savings; makes no model calls. Supply `expected_output_tokens` for each item to improve the estimate. |
 | `GET /v1/knowledge`, `POST /v1/knowledge/search`, `POST /v1/knowledge`, `DELETE /v1/knowledge/{name}` | The retrieval documents: list them, test what a question would retrieve, and (admin session) add or remove Markdown documents without a restart. |
 | `GET/POST /v1/admin/users`, `PATCH/DELETE /v1/admin/users/{id}`, `PUT /v1/admin/signup` | Admin session only: list and add accounts, change roles, suspend, delete, open or close sign-ups. |
 | `GET /v1/keys`, `POST /v1/keys`, `DELETE /v1/keys/{id}` | Self-service API keys for the signed-in account (shown once, stored hashed) |
 | `GET /v1/stats/timeseries?window=24h` | Requests, cost, baseline and latency per time bucket (console charts) |
 | `POST /admin/keys` | Create an API key without an account (`x-admin-token`) |
 | `GET /v1/public/config` | Unauthenticated: profile, public demo key and limits |
-| `GET /v1/memory/stats`, `GET /v1/bench/latest?profile=local\|cloud` | Experience memory and cache stats. Benchmark report (default: the running profile). |
+| `GET /v1/memory/stats`, `GET /v1/bench/latest?profile=local\|cloud` | This API key's experience memory and shared cache stats. Benchmark report (default: the running profile). |
 | `GET /healthz` | Profile, providers, tiers, embedder, memory size (for host health checks) |
 
 Per-request service limits use the optional `neuroroute` field:
@@ -546,8 +548,9 @@ Per-request service limits use the optional `neuroroute` field:
 self-consistency, the arithmetic check and the automatic web search, and return the model's `tool_calls` with
 `finish_reason: "tool_calls"`. The next request (carrying the `tool` result) is routed and checked normally.
 A short follow-up turn ("and for 5 years?") is routed, risk-screened and verified together with the previous
-user turn, so it isn't mistaken for a trivial request. With `stream: true`, NeuroRoute streams the answer once
-it has passed the confidence check, never a draft that is later replaced.
+user turn, so it isn't mistaken for a trivial request. With `stream: true`, plans requiring verification or
+escalation are buffered until the checked answer is ready. Unchecked plans with zero escalation budget stream
+provider deltas live to reduce time-to-first-token.
 
 ---
 
@@ -607,7 +610,7 @@ Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - [x] Experience-memory estimator (kNN) with online learning from verifier verdicts and `/v1/feedback`
 - [x] RouteShield, value-of-computation stop rule, arithmetic audit, calibrated combiner (kept only if it beats the hand-set one)
 - [x] Verified-answer cache with number/entity guards
-- [x] Vision tier with a multimodal verifier that sees the image
+- [x] Vision and audio routing with modality-aware model selection and media-aware verification (audio on configured Gemma4)
 - [x] Agent compatibility: tool calls and JSON mode passed through, follow-up turns routed with their context, real `finish_reason` and token usage
 - [x] Benchmark harness (110 items, fixed baselines vs NeuroRoute, 2-fold cross-validated) + results
 - [x] Web app: scroll-driven website (home, platform, benchmarks, security, developers), sign-in, and a console with overview charts, a playground with a live pathway graph, searchable traces, benchmarks, provider health, API keys and a ⌘K command menu
@@ -615,7 +618,8 @@ Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - [x] Benchmark against two published routing methods (cascade, kNN router) on the same harness
 - [x] Cloud profile on Groq + Gemini + NVIDIA, verified against live catalogues. Token-per-minute-aware quotas. `Retry-After` handling.
 - [x] Deployment: one Docker image, docker compose + Postgres, Render Blueprint, Hugging Face Space workflow, production lockdown, rate-limited public demo key, learned experience persisted in Postgres
-- [ ] Roadmap: audio input on the V tier (gemma4 supports audio), gibberish-trigger detector for gradient-based rerouting attacks, per-API-key memories, token-by-token streaming for plans with nothing to check, shared state (Redis) for running several replicas
+- [x] Per-API-key experience memories; plan-only shadow replay at `POST /v1/shadow/replay`; token streaming for unchecked zero-escalation plans; optional Redis event fan-out and cross-replica memory invalidation
+- [ ] Roadmap: gibberish-trigger detector for gradient-based rerouting attacks; Redis-shared provider quotas and rate-limit counters
 
 ## 15. References
 

@@ -7,6 +7,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://neuroroute:neuroroute@db:5432/neuroroute
+      NR_REDIS_URL: ${NR_REDIS_URL:-}
       NR_MODELS_FILE: ${NR_MODELS_FILE_DOCKER:-models.yaml}
       # Hybrid profile: point the container at Ollama running on the host machine.
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}

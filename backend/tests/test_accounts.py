@@ -97,6 +97,22 @@ async def test_accounts_only_see_their_own_traffic(settings):
         assert (await alice.get("/v1/traces", params={"tier": "T3"})).json()["total"] == 0
 
 
+async def test_feedback_memory_is_isolated_per_account(settings):
+    async with make_client(settings) as c, anon(c) as admin, anon(c) as alice, anon(c) as bob:
+        await signup(admin, "root@x.io")
+        await signup(alice, "alice-memory@x.io")
+        await signup(bob, "bob-memory@x.io")
+        response = await alice.post("/v1/chat/completions", json=body(
+            "Rephrase: private memory sample", neuroroute={"cache": False, "verify": False}))
+        trace_id = response.json()["neuroroute"]["trace_id"]
+        feedback = await alice.post("/v1/feedback", json={"trace_id": trace_id, "correct": False})
+        assert feedback.json()["memory_updated"] is True
+        alice_memory = (await alice.get("/v1/memory/stats")).json()["memory"]
+        bob_memory = (await bob.get("/v1/memory/stats")).json()["memory"]
+        assert alice_memory["items"] == 1
+        assert bob_memory["items"] == 0
+
+
 async def test_live_events_carry_their_owner(settings):
     async with make_client(settings) as c, anon(c) as a:
         await signup(a, "root@x.io")

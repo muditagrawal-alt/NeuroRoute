@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     nvidia_api_key: str = ""
 
     database_url: str = f"sqlite+aiosqlite:///{BACKEND_DIR / 'neuroroute.db'}"
+    nr_redis_url: str = ""  # optional shared event bus and cross-replica memory invalidation
     admin_token: str = DEFAULT_ADMIN_TOKEN
     dev_api_key: str = DEFAULT_DEV_KEY
     cors_origins: str = "*"

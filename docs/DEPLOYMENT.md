@@ -40,6 +40,7 @@ Catalogues change. If a model disappears, the quota manager fails over to the ne
 | `PUBLIC_DEMO_KEY` | optional | Enables the no-account live demo on the home page |
 | `DEMO_RPM_PER_IP`, `DEMO_DAILY_CAP`, `DEMO_MAX_TOKENS` | `8`, `300`, `1024` | Limits for the demo key |
 | `DATABASE_URL` | `postgresql://…?sslmode=require` | Neon/Supabase URLs work as-is (SSL params are translated for asyncpg) |
+| `NR_REDIS_URL` | empty by default | Optional Redis Pub/Sub for live event fan-out and per-key memory invalidation across replicas. It does not share provider quotas, rate limits, or answer-cache entries. |
 | `CORS_ORIGINS` | `*` or your site | Only matters if another site calls the API from a browser |
 | `PORT` | set by the host | Defaults to 7860 |
 
@@ -126,8 +127,10 @@ the learned combiner wins). The image copies them at build time.
 
 ## 9. Operational notes
 
-- **One worker per container.** Quotas, circuit breakers, the cache and live events are in-process. Scale by
-  running more containers only if you also move that state out, which this hackathon build doesn't need.
+- **Multi-replica state.** Set `NR_REDIS_URL` to share live dashboard events and invalidate stale per-key
+  experience-memory snapshots across replicas. Provider quotas, circuit breakers, rate-limit counters, and
+  answer-cache entries remain local to each process, so replicas can still exceed a provider-wide budget or
+  return different cache results.
 - **Public demo privacy.** Prompt previews (first 200 characters, PII-masked) appear on the Live and Traces
   pages for everyone using the demo key. Tell users not to paste anything sensitive.
 - **Public demo abuse.** The per-IP limit trusts the proxy's `X-Forwarded-For`, which a determined client can

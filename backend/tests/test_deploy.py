@@ -89,10 +89,10 @@ async def test_learned_experience_survives_restart(settings):
         r = await c.post("/v1/chat/completions", json=body(
             "Compare the trade-offs of two designs", neuroroute={"cache": False, "verify": True}))
         assert r.json()["neuroroute"]["final_tier"] == "T2"
-        assert c.app.state.services.memory.stats()["items"] == 1
+        assert (await c.get("/v1/memory/stats")).json()["memory"]["items"] == 1
     # A fresh process (e.g. a free host restarting the container) gets it back from the database.
     async with make_client(settings) as c:
-        stats = c.app.state.services.memory.stats()
+        stats = (await c.get("/v1/memory/stats")).json()["memory"]
         assert stats["items"] == 1
         assert stats["per_tier"]["T1"]["solve_rate"] == 0.0 and stats["per_tier"]["T2"]["solve_rate"] == 1.0
 

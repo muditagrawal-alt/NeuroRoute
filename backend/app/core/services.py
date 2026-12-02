@@ -15,7 +15,7 @@ from app.providers.pricing import Pricing
 from app.providers.quota import QuotaManager
 from app.providers.registry import Registry
 from app.routing.embeddings import build_embedder
-from app.routing.estimator import load_estimator
+from app.routing.estimator import MemoryEstimator, load_estimator
 from app.routing.memory import ExperienceMemory
 from app.telemetry.events import EventBus
 
@@ -64,7 +64,7 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     if confidence_model:
         log.info("calibrated confidence model loaded from %s", confidence_path.name)
     cache = AnswerCache() if settings.nr_cache_enabled else None
-    events = EventBus()
+    events = EventBus(redis_url=settings.nr_redis_url)
     orchestrator = Orchestrator(settings, registry, pool, pricing, embedder, retriever, estimator,
                                 memory=memory, cache=cache, confidence_model=confidence_model, events=events)
     engine = make_engine(settings.database_url)
@@ -94,7 +94,10 @@ async def attach_memory_persistence(services: Services) -> int:
 
     profile, embedder = services.settings.profile, memory.embedder_name
     rows = await repo.load_experience(services.sessionmaker, profile, embedder)
-    for r in rows:
+    # Old installs wrote every tenant's online labels into this shared profile. Keep only
+    # benchmark seed rows as a common prior; new online outcomes use per-key profiles below.
+    seed_rows = [r for r in rows if r.source == "benchmark"]
+    for r in seed_rows:
         memory.add(np.frombuffer(r.vector, dtype=np.float32), r.labels, r.source, key=r.key)
     tasks: set = set()
 
@@ -111,6 +114,37 @@ async def attach_memory_persistence(services: Services) -> int:
         tasks.add(t)
         t.add_done_callback(tasks.discard)
 
+    def scoped_persist(scoped_profile, scope):
+        def save(key, vec, outcomes, source):
+            if key is None:
+                return
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            async def write_and_notify():
+                await repo.upsert_experience(
+                    services.sessionmaker, scoped_profile, embedder, key,
+                    np.asarray(vec, dtype=np.float32).tobytes(), outcomes, source)
+                services.events.publish({"type": "memory_update", "owner": scope})
+
+            t = loop.create_task(write_and_notify())
+            tasks.add(t)
+            t.add_done_callback(tasks.discard)
+        return save
+
+    async def tenant_estimator(scope: int):
+        scoped_profile = f"{profile}-k{scope}"
+        memory_for_key = ExperienceMemory(memory.dim, embedder, path=None, max_items=memory.max_items)
+        rows_for_key = await repo.load_experience(services.sessionmaker, scoped_profile, embedder)
+        for row in rows_for_key:
+            memory_for_key.add(np.frombuffer(row.vector, dtype=np.float32), row.labels,
+                               row.source, key=row.key)
+        memory_for_key.on_add = scoped_persist(scoped_profile, scope)
+        services.orchestrator.tenant_memories[scope] = memory_for_key
+        return MemoryEstimator(memory_for_key, fallback=services.orchestrator.estimator)
+
     memory.on_add = persist
     memory._persist_tasks = tasks  # keep references so pending writes aren't garbage-collected
-    return len(rows)
+    services.orchestrator.tenant_estimator_loader = tenant_estimator
+    return len(seed_rows)
