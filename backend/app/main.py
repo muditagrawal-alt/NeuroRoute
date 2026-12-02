@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import Request
 
 from app.api import accounts, admin, chat, knowledge, platform
 from app.core.auth import ensure_admin
@@ -50,6 +51,63 @@ class _MaskApiKeys(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(_MaskApiKeys())
 
 
+class CatalystRequestContextMiddleware:
+    """Initialize Catalyst's request-scoped SDK and keep its context through background work."""
+
+    def __init__(self, app, settings):
+        self.app = app
+        self.settings = settings
+
+    async def __call__(self, scope, receive, send):
+        if not self.settings.catalyst_storage or scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from app.db.catalyst import reset_catalyst_app, set_catalyst_app
+
+        token = None
+        try:
+            try:
+                import zcatalyst_sdk
+
+                request = Request(scope, receive=receive)
+                catalyst_app = zcatalyst_sdk.initialize(req=request)
+                token = set_catalyst_app(catalyst_app)
+                app = scope["app"]
+                if not app.state.catalyst_storage_ready:
+                    async with app.state.catalyst_storage_lock:
+                        if not app.state.catalyst_storage_ready:
+                            services = app.state.services
+                            await services.storage.validate_schema()
+                            owner = await ensure_admin(services)
+                            if owner:
+                                logging.getLogger(__name__).info("owner account ready: %s", owner)
+                            documents = await services.storage.list_knowledge_documents()
+                            for source, text in documents:
+                                await asyncio.to_thread(services.retriever.replace, source, text)
+                            if documents:
+                                logging.getLogger(__name__).info(
+                                    "restored %d persistent knowledge documents from Catalyst Data Store",
+                                    len(documents))
+                            restored = await attach_memory_persistence(services)
+                            if restored:
+                                logging.getLogger(__name__).info(
+                                    "restored %d learned experience items from Catalyst Data Store", restored)
+                            app.state.catalyst_storage_ready = True
+            except Exception:
+                logging.getLogger(__name__).exception("Catalyst Data Store request initialization failed")
+                response = JSONResponse(status_code=503, content={
+                    "detail": "Catalyst storage is unavailable. Check AppSail SDK access and the Data Store schema."})
+                await response(scope, receive, send)
+                return
+
+            # Keep application exceptions inside the normal FastAPI error-handling stack. Only
+            # Catalyst context and schema initialization failures should be translated to 503.
+            await self.app(scope, receive, send)
+        finally:
+            if token is not None:
+                reset_catalyst_app(token)
+
+
 def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI:
     settings = settings or get_settings()
 
@@ -57,17 +115,24 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
     async def lifespan(app: FastAPI):
         services = build_services(settings, **service_overrides)
         await services.events.start()
+        app.state.services = services
+        app.state.catalyst_storage_ready = False
+        app.state.catalyst_storage_lock = asyncio.Lock()
         memory_sync = None
         memory_queue = None
         try:
-            await init_db(services.engine)
-            owner = await ensure_admin(services)
-            if owner:
-                logging.getLogger(__name__).info("owner account ready: %s", owner)
-            restored = await attach_memory_persistence(services)
-            if restored:
-                logging.getLogger(__name__).info("restored %d learned experience items from the database", restored)
-            app.state.services = services
+            if settings.catalyst_storage:
+                logging.getLogger(__name__).info("using persistent Catalyst CloudScale Data Store")
+            else:
+                await init_db(services.engine)
+                owner = await ensure_admin(services)
+                if owner:
+                    logging.getLogger(__name__).info("owner account ready: %s", owner)
+                restored = await attach_memory_persistence(services)
+                if restored:
+                    logging.getLogger(__name__).info(
+                        "restored %d learned experience items from the database", restored)
+                app.state.catalyst_storage_ready = True
             memory_queue = services.events.subscribe()
 
             async def sync_memory_updates():
@@ -89,12 +154,15 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
             if pending:
                 await asyncio.gather(*list(pending), return_exceptions=True)
             await services.events.close()
-            await services.engine.dispose()
+            if services.engine is not None:
+                await services.engine.dispose()
 
     app = FastAPI(title="NeuroRoute", version="0.1.0", lifespan=lifespan,
                   description="Self-optimizing AI inference gateway (OpenAI-compatible).")
     app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
                        allow_methods=["*"], allow_headers=["*"], expose_headers=["x-neuroroute-trace-id"])
+    app.add_middleware(CatalystRequestContextMiddleware, settings=settings)
+
     app.include_router(chat.router)
     app.include_router(platform.router)
     app.include_router(accounts.router)
