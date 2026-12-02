@@ -45,4 +45,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 # One worker: routing state (quotas, circuit breakers, memory, cache, live events) lives in-process.
 # Trust forwarded headers only from local/private proxy networks by default. Set FORWARDED_ALLOW_IPS to exact
 # proxy addresses/CIDRs when your proxy runs elsewhere; never use "*" on a publicly reachable container.
-CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS}\""]
+CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port \"${X_ZOHO_CATALYST_LISTEN_PORT:-${PORT:-7860}}\" --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS}\""]
