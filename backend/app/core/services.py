@@ -50,7 +50,7 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     pricing = Pricing.load(settings.config_dir / "pricing.yaml")
     embedder = embedder or build_embedder(settings.nr_embedder, settings.ollama_base_url)
     retriever = Retriever(embedder)
-    if settings.docs_dir.exists():
+    if settings.docs_dir.exists() and settings.should_index_docs:
         n = retriever.index_dir(settings.docs_dir)
         log.info("indexed %d doc chunks from %s with %s", n, settings.docs_dir, embedder.name)
     memory_path, confidence_path = settings.artifact_paths(embedder.name)
