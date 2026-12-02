@@ -146,7 +146,7 @@ def _apply_demo_limits(request: Request, services, body: ChatRequest) -> None:
 
 async def _persist(services, trace, api_key_id):
     try:
-        await repo.save_trace(services.sessionmaker, trace, api_key_id)
+        await repo.save_trace(services.persistence, trace, api_key_id)
     except Exception:
         log.exception("failed to persist trace %s", trace.id)
     services.events.publish({"type": "trace", "trace": trace.summary(), "owner": api_key_id,
