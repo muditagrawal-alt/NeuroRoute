@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/v1/:path*",
+      "destination": "https://141.148.177.181.nip.io/v1/:path*"
+    },
+    {
+      "source": "/auth/:path*",
+      "destination": "https://141.148.177.181.nip.io/auth/:path*"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "https://141.148.177.181.nip.io/admin/:path*"
+    },
+    {
+      "source": "/docs/:path*",
+      "destination": "https://141.148.177.181.nip.io/docs/:path*"
+    },
+    {
+      "source": "/openapi.json",
+      "destination": "https://141.148.177.181.nip.io/openapi.json"
+    },
+    {
+      "source": "/healthz",
+      "destination": "https://141.148.177.181.nip.io/healthz"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
