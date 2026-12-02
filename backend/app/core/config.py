@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # Built web app (website/ → npm run build): landing pages at "/", console at "/app".
     site_dir: Path = REPO_DIR / "website" / "dist"
     docs_dir: Path = REPO_DIR / "data" / "docs"
+    nr_load_sample_docs: bool | None = None
     artifacts_dir: Path = BACKEND_DIR / "artifacts"
 
     nr_conf_threshold: float = 0.75
@@ -83,6 +84,16 @@ class Settings(BaseSettings):
         """Resolve the signup policy from an explicit override or the environment's safe default."""
         if self.nr_allow_signup is not None:
             return self.nr_allow_signup
+        return not self.production
+
+    @property
+    def should_index_docs(self) -> bool:
+        """Use bundled demo policies only outside production unless an operator opts in."""
+        bundled = (REPO_DIR / "data" / "docs").resolve()
+        if self.docs_dir.resolve() != bundled:
+            return True
+        if self.nr_load_sample_docs is not None:
+            return self.nr_load_sample_docs
         return not self.production
 
     @property
