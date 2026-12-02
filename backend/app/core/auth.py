@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import delete, select
 
-from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY
+from app.core.config import DEFAULT_ADMIN_TOKEN
 from app.core.passwords import hash_password, verify_password
 from app.db.models import ApiKey, SessionRow, User
 
@@ -105,7 +105,9 @@ async def require_api_key(request: Request, authorization: str = Header(default=
                     return key_id
         raise HTTPException(401, "sign in or send a bearer API key")
     dev = settings.dev_api_key
-    dev_allowed = bool(dev) and not (settings.production and dev == DEFAULT_DEV_KEY)
+    # The development key grants owner-level visibility. Never accept it in production,
+    # even when an operator changes its value from the well-known local default.
+    dev_allowed = bool(dev) and not settings.production
     if dev_allowed and hmac.compare_digest(token, dev):
         request.state.principal = Principal("dev")
         return None
