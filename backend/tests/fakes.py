@@ -17,6 +17,8 @@ class FakeLLM:
         self.guard_reply = "safe"
         self.finish_reason = "stop"
         self.verifier_saw_image = False
+        self.verifier_saw_audio = False
+        self.stream_calls = 0
         self.repaired: dict[str, str] = {}  # tier -> answer after an arithmetic repair request
         self.last_params: dict = {}
 
@@ -32,6 +34,7 @@ class FakeLLM:
             body = messages[-1]["content"]
             if isinstance(body, list):  # multimodal verifier request
                 self.verifier_saw_image = any(p.get("type") == "image_url" for p in body)
+                self.verifier_saw_audio = any(p.get("type") in ("input_audio", "audio_url", "audio") for p in body)
                 body = next(p["text"] for p in body if p.get("type") == "text")
             answer = body.split("ANSWER:", 1)[-1]
             m = re.search(r"\[(T\d|V)\]", answer)
@@ -48,6 +51,13 @@ class FakeLLM:
         else:
             text = self.answers.get(ref.tier, f"[{ref.tier}] The answer is 42.")
         return CallOutput(text=text, finish_reason=self.finish_reason, tokens_in=50, tokens_out=20, headers={})
+
+    async def stream(self, ref, messages, params, on_chunk):
+        self.stream_calls += 1
+        result = await self(ref, messages, params)
+        for i in range(0, len(result.text), 7):
+            await on_chunk(result.text[i:i + 7])
+        return result
 
     def tiers_called(self, exclude=("G", "J")) -> list[str]:
         return [t for t, _ in self.calls if t not in exclude]

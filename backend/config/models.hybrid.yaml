@@ -107,23 +107,34 @@ tiers:
     rpm: 30
     rpd: 1000
     tpm: 8000
+    modalities:
+    - text
+    - image
     params:
       reasoning_effort: none
   - provider: nvidia
     model: nvidia/nemotron-3.5-super-vl-120b-a12b
     rpm: 40
+    modalities:
+    - text
+    - image
   - provider: gemini
     model: gemini-3.5-flash
     rpm: 10
     rpd: 500
+    modalities:
+    - text
+    - image
     params:
       reasoning_effort: none
   - provider: ollama
     model: gemma4:12b
+    modalities: [text, image, audio]
     params:
       reasoning_effort: none
   - provider: ollama
     model: qwen3.5:9b
+    modalities: [text, image]
     params:
       reasoning_effort: none
   J:
@@ -132,11 +143,17 @@ tiers:
     rpm: 15
     rpd: 1000
     timeout_s: 10
+    modalities:
+    - text
+    - image
   - provider: gemini
     model: gemini-3.5-flash
     rpm: 10
     rpd: 500
     timeout_s: 10
+    modalities:
+    - text
+    - image
     params:
       reasoning_effort: none
   - provider: groq
@@ -149,10 +166,16 @@ tiers:
       reasoning_effort: low
   - provider: ollama
     model: gemma4:12b
+    modalities:
+    - text
+    - image
+    - audio
     params:
       reasoning_effort: none
   - provider: ollama
     model: qwen2.5:7b-instruct
+    modalities:
+    - text
   G:
   - provider: nvidia
     model: nvidia/llama-3.1-nemotron-safety-guard-8b-v3

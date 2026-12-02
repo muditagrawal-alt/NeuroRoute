@@ -1,5 +1,7 @@
 """Presets and request-level SLA options (the `neuroroute` extension field)."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -8,7 +10,7 @@ class RouteOptions(BaseModel):
     max_cost_usd: float | None = Field(None, ge=0, description="Shadow-cost budget for this request")
     max_latency_ms: int | None = Field(None, ge=100)
     max_escalations: int | None = Field(None, ge=0, le=4)
-    force_tier: str | None = None
+    force_tier: Literal["T0", "T1", "T2", "T3", "V"] | None = None
     # Force verification on/off (a risk-mandated verification can't be switched off), override the
     # planner's context tools (e.g. [] for a plain model call, or ["retrieve"]), and turn the exact
     # arithmetic check of the answer's working on/off.

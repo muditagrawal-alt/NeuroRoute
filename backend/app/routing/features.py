@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from app.core.messages import Message, all_text, estimate_tokens, has_image, routing_context
+from app.core.messages import Message, all_text, estimate_tokens, has_audio, has_image, routing_context
 
 CODE_RE = re.compile(r"```|\bdef |\bclass |\bfunction\b|=>|\bSELECT\b|\bimport \w|Traceback|;\s*$|\{\s*$",
                      re.IGNORECASE | re.MULTILINE)
@@ -30,6 +30,7 @@ class Features:
     prompt_tokens: int
     n_turns: int
     has_image: bool
+    has_audio: bool
     has_code: bool
     math_score: float
     reasoning_hits: int
@@ -77,6 +78,7 @@ def extract(messages: list[Message], embedder, retriever=None, routing_text: str
         prompt_tokens=estimate_tokens(all_text(messages)),
         n_turns=sum(1 for m in messages if m.get("role") == "user"),
         has_image=has_image(messages),
+        has_audio=has_audio(messages),
         has_code=bool(CODE_RE.search(user)),
         math_score=round(math_score, 3),
         reasoning_hits=_count(lower, REASONING_WORDS),

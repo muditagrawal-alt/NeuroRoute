@@ -36,5 +36,17 @@ class FeedbackRequest(BaseModel):
     correct: bool | None = None
 
 
+class ShadowReplayItem(BaseModel):
+    id: str | None = Field(None, max_length=100)
+    messages: list[dict[str, Any]] = Field(min_length=1)
+    model: str = "neuroroute/auto"
+    neuroroute: RouteOptions | None = None
+    expected_output_tokens: int = Field(256, ge=1, le=8192)
+
+
+class ShadowReplayRequest(BaseModel):
+    items: list[ShadowReplayItem] = Field(min_length=1, max_length=200)
+
+
 class CreateKeyRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)

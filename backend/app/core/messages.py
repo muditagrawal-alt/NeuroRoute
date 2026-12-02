@@ -27,6 +27,16 @@ def has_image(messages: list[Message]) -> bool:
     return False
 
 
+def has_audio(messages: list[Message]) -> bool:
+    audio_types = {"input_audio", "audio_url", "audio", "input_audio_buffer"}
+    return any(
+        (isinstance(m.get("content"), list) and any(
+            isinstance(p, dict) and p.get("type") in audio_types for p in m["content"]))
+        or any(m.get(k) is not None for k in ("audio", "input_audio"))
+        for m in messages
+    )
+
+
 def image_parts(messages: list[Message]) -> list[dict]:
     """Image content parts of the last user message (OpenAI `image_url` format)."""
     for m in reversed(messages):
@@ -34,6 +44,18 @@ def image_parts(messages: list[Message]) -> list[dict]:
             content = m.get("content")
             if isinstance(content, list):
                 return [p for p in content if isinstance(p, dict) and p.get("type") == "image_url"]
+            return []
+    return []
+
+
+def audio_parts(messages: list[Message]) -> list[dict]:
+    """Audio-bearing content parts from the latest user message."""
+    audio_types = {"input_audio", "audio_url", "audio", "input_audio_buffer"}
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            content = m.get("content")
+            if isinstance(content, list):
+                return [p for p in content if isinstance(p, dict) and p.get("type") in audio_types]
             return []
     return []
 

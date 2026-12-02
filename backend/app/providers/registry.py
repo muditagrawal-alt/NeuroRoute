@@ -35,6 +35,7 @@ class ModelRef:
     # Give up on this model after this many seconds and fail over (free tiers sometimes stall for 30 s+).
     timeout_s: float | None = None
     params: dict = field(default_factory=dict, hash=False, compare=False)
+    modalities: tuple[str, ...] = ("text",)
 
     @property
     def key(self) -> str:
@@ -70,15 +71,29 @@ class Registry:
         tiers = {
             tier: [ModelRef(tier=tier, provider=m["provider"], model=m["model"], rpm=m.get("rpm"),
                             rpd=m.get("rpd"), tpm=m.get("tpm"), timeout_s=m.get("timeout_s"),
-                            params=m.get("params") or {}) for m in models]
+                            params=m.get("params") or {},
+                            modalities=tuple(m.get("modalities", ["text", "image"] if tier == "V" else ["text"])))
+                    for m in models]
             for tier, models in raw["tiers"].items()
         }
         enabled = {name for name, p in providers.items()
                    if not p.requires_key or (p.key_env and settings.key_for(p.key_env))}
         return cls(providers, tiers, enabled)
 
-    def candidates(self, tier: str) -> list[ModelRef]:
-        return [m for m in self.tiers.get(tier, []) if m.provider in self.enabled]
+    def candidates(self, tier: str, required_modalities: set[str] | None = None,
+                   exclude_family: str | None = None) -> list[ModelRef]:
+        return [m for m in self.tiers.get(tier, []) if m.provider in self.enabled
+                and (required_modalities is None or required_modalities.issubset(m.modalities))
+                and (exclude_family is None or model_family(m.model) != exclude_family)]
 
-    def has_tier(self, tier: str) -> bool:
-        return bool(self.candidates(tier))
+    def has_tier(self, tier: str, required_modalities: set[str] | None = None) -> bool:
+        return bool(self.candidates(tier, required_modalities))
+
+
+def model_family(model: str) -> str:
+    """Stable family key used to keep answer verification independent across provider aliases."""
+    name = model.lower().rsplit("/", 1)[-1]
+    for family in ("gemini", "qwen", "gemma", "nemotron", "gpt-oss", "llama", "deepseek"):
+        if name.startswith(family):
+            return family
+    return name.split(":", 1)[0].split("-", 1)[0]

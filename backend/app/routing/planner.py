@@ -36,15 +36,17 @@ class ExecutionPlan(BaseModel):
     max_latency_ms: int | None = None
     lam: float = 0.2
     rationale: list[str] = Field(default_factory=list)
+    guard: bool = False
 
     def nodes(self) -> list[PlanNode]:
-        nodes = [PlanNode(id="guard", kind="guard")]
+        nodes = [PlanNode(id="guard", kind="guard")] if self.guard else []
         ctx_ids = []
         for kind in self.context:
-            nodes.append(PlanNode(id=kind, kind=kind, depends_on=["guard"]))
+            nodes.append(PlanNode(id=kind, kind=kind, depends_on=["guard"] if self.guard else []))
             ctx_ids.append(kind)
         gen_kind = "self_consistency" if self.self_consistency > 1 else "generate"
-        nodes.append(PlanNode(id="generate", kind=gen_kind, tier=self.tier, depends_on=ctx_ids or ["guard"]))
+        nodes.append(PlanNode(id="generate", kind=gen_kind, tier=self.tier,
+                              depends_on=ctx_ids or (["guard"] if self.guard else [])))
         last = "generate"
         if self.arith_check:
             nodes.append(PlanNode(id="arith_check", kind="arith_check", depends_on=["generate"]))
@@ -73,7 +75,8 @@ def max_tier(a: str, b: str | None) -> str:
 def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, opts: RouteOptions,
                *, rag_threshold: float, web_enabled: bool, default_threshold: float,
                default_max_escalations: int, max_llm_calls: int, tool_use: bool = False,
-               structured: bool = False, logprob_tiers: set[str] | None = None) -> ExecutionPlan:
+               structured: bool = False, logprob_tiers: set[str] | None = None,
+               guard_enabled: bool = False) -> ExecutionPlan:
     """`logprob_tiers`: tiers whose model returns token probabilities (None = all). Where it doesn't, the
     only evidence about an unverified answer is the prior, so borderline requests are verified sooner."""
     cfg = PRESETS[preset]
@@ -112,9 +115,10 @@ def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, op
         reasoning_effort = "high" if est.complexity >= 0.85 else "medium"
         why.append(f"reasoning budget: {reasoning_effort}")
 
-    if f.has_image:
+    if f.has_image or f.has_audio:
         tier = "V"
-        why.append("image input → vision model")
+        modalities = ", ".join(m for m, present in (("image", f.has_image), ("audio", f.has_audio)) if present)
+        why.append(f"{modalities} input → multimodal model")
 
     if cfg["verify"] == "always":
         verify = True
@@ -152,8 +156,12 @@ def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, op
         why.append(f"tight latency SLA ({opts.max_latency_ms} ms) → skip verification and web search")
 
     if opts.force_tier:
-        tier = opts.force_tier
-        why.append(f"forced tier {tier}")
+        if (f.has_image or f.has_audio) and opts.force_tier != "V":
+            why.append(f"forced tier {opts.force_tier} ignored: multimodal input requires V")
+            tier = "V"
+        else:
+            tier = opts.force_tier
+            why.append(f"forced tier {tier}")
 
     return ExecutionPlan(
         preset=preset, tier=tier, context=context, verify=verify, arith_check=arith_check,
@@ -162,4 +170,5 @@ def build_plan(f: Features, est: Estimate, risk: RiskAssessment, preset: str, op
         conf_threshold=threshold, max_escalations=max_esc, max_llm_calls=max_llm_calls,
         max_cost_usd=opts.max_cost_usd, max_latency_ms=opts.max_latency_ms,
         lam=0.0 if risk.force_verify else cfg["lam"], rationale=why,
+        guard=guard_enabled and risk.level not in ("low", "blocked"),
     )

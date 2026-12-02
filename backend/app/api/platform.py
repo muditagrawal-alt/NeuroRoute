@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.schemas import CreateKeyRequest, FeedbackRequest
+from app.api.schemas import CreateKeyRequest, FeedbackRequest, ShadowReplayRequest
 from app.core.auth import DEMO_KEY_ID, AdminDep, ApiKeyDep, hash_key, new_key, trace_scope
 from app.core.config import REPO_DIR
 from app.db import repo
@@ -36,9 +36,13 @@ async def public_config(request: Request):
 
 
 @router.get("/v1/memory/stats")
-async def memory_stats(request: Request, _: int | None = ApiKeyDep):
+async def memory_stats(request: Request, api_key_id: int | None = ApiKeyDep):
     s = request.app.state.services
-    return {"memory": s.memory.stats() if s.memory is not None else None,
+    if s.memory is not None:
+        await s.orchestrator._estimator_for(api_key_id)
+    memory_stats = s.orchestrator.memory_stats(api_key_id)
+    return {"memory": memory_stats if memory_stats is not None else
+            (s.memory.stats() if s.memory is not None and api_key_id == -1 else None),
             "cache": s.cache.snapshot() if s.cache is not None else None}
 
 
@@ -54,6 +58,46 @@ async def bench_latest(request: Request, profile: str | None = None, _: int | No
             data.setdefault("meta", {}).update(report_profile=name, available_profiles=available)
             return data
     raise HTTPException(404, "no benchmark results yet — run bench/run_bench.py")
+
+
+@router.post("/v1/shadow/replay")
+async def shadow_replay(body: ShadowReplayRequest, request: Request, api_key_id: int | None = ApiKeyDep):
+    """Plan-only replay: compare adaptive shadow pricing with the fixed baseline without calling models."""
+    services = request.app.state.services
+    rows = []
+    for index, item in enumerate(body.items):
+        result = await services.orchestrator.preview(
+            item.messages, item.model, item.neuroroute, owner=api_key_id)
+        plan = result["plan"]
+        tokens_in = int(result["features"].get("prompt_tokens", 0))
+        tokens_out = item.expected_output_tokens
+        routed_cost = services.pricing.cost(plan["tier"], tokens_in, tokens_out)
+        if plan.get("verify"):
+            routed_cost += services.pricing.cost("J", tokens_in + tokens_out, 300)
+        if plan["tier"] == "V":
+            baseline_cost = services.pricing.cost("T2", tokens_in, tokens_out)
+        else:
+            baseline_cost = services.pricing.baseline_cost(tokens_in, tokens_out)
+        # The comparison baseline is always the configured fixed tier plus one verifier call.
+        baseline_cost += services.pricing.cost("J", tokens_in + tokens_out, 300)
+        rows.append({
+            "id": item.id or str(index), "tier": plan["tier"], "context": plan.get("context", []),
+            "verify": bool(plan.get("verify")), "confidence_threshold": plan.get("conf_threshold"),
+            "estimated_output_tokens": tokens_out, "estimated_cost_usd": round(routed_cost, 8),
+            "fixed_baseline_cost_usd": round(baseline_cost, 8), "rationale": plan.get("rationale", []),
+        })
+    routed = sum(r["estimated_cost_usd"] for r in rows)
+    baseline = sum(r["fixed_baseline_cost_usd"] for r in rows)
+    tier_mix: dict[str, int] = {}
+    for row in rows:
+        tier_mix[row["tier"]] = tier_mix.get(row["tier"], 0) + 1
+    return {"mode": "plan_only", "model_calls": 0, "items": rows,
+            "summary": {"count": len(rows), "tier_mix": tier_mix,
+                        "estimated_cost_usd": round(routed, 8),
+                        "fixed_baseline_cost_usd": round(baseline, 8),
+                        "estimated_savings_pct": round(100 * (1 - routed / baseline), 2) if baseline else None},
+            "estimate_note": "Shadow costs use prompt tokens and each item's expected_output_tokens; "
+                             "retrieval context and actual answer lengths are not measured."}
 
 
 @router.get("/v1/traces")

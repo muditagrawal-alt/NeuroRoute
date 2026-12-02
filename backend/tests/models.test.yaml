@@ -8,6 +8,7 @@ tiers:
   T1: [{provider: groq, model: medium-a}, {provider: gemini, model: medium-b}]
   T2: [{provider: groq, model: large-a, params: {reasoning_effort: low}}, {provider: nvidia, model: large-b}]
   T3: [{provider: groq, model: large-a, params: {reasoning_effort: high}}, {provider: nvidia, model: reason-b}]
-  V: [{provider: gemini, model: vision-a}]
-  J: [{provider: gemini, model: judge-a}, {provider: groq, model: large-a}]
+  V: [{provider: gemini, model: vision-a}, {provider: nvidia, model: audio-a, modalities: [text, image, audio]}]
+  J: [{provider: gemini, model: judge-a, modalities: [text, image]}, {provider: groq, model: large-a},
+      {provider: nvidia, model: judge-audio, modalities: [text, image, audio]}]
   G: [{provider: nvidia, model: guard-a}]

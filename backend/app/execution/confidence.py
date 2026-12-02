@@ -19,6 +19,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -77,7 +78,11 @@ def normalize_answer(text: str) -> str:
     """Normalize for self-consistency voting: prefer the final number, else the first line."""
     numbers = re.findall(r"-?\d[\d,]*(?:\.\d+)?", text)
     if numbers:
-        return numbers[-1].replace(",", "").rstrip("0").rstrip(".") or "0"
+        try:
+            value = Decimal(numbers[-1].replace(",", "")).normalize()
+            return format(value, "f") if value else "0"
+        except InvalidOperation:
+            pass
     first = text.strip().splitlines()[0] if text.strip() else ""
     return re.sub(r"[^a-z0-9 ]", "", first.lower())[:80]
 
@@ -90,16 +95,15 @@ def agreement(answers: list[str]) -> tuple[float, int]:
 
 
 def verifier_messages(question: str, answer: str, context: str | None,
-                      images: list[dict] | None = None) -> list[dict]:
-    """Text-only by default. When the request had images, they are passed to the (multimodal)
-    verifier too, so it checks the answer against the image instead of grading blind."""
+                      images: list[dict] | None = None, audio: list[dict] | None = None) -> list[dict]:
+    """Text-only by default; include source media so the verifier doesn't grade multimodal answers blind."""
     body = f"QUESTION:\n{question}\n\n"
     if context:
         body += f"CONTEXT:\n{context[:6000]}\n\n"
     body += f"ANSWER:\n{answer[:6000]}"
     content: str | list = body
-    if images:
-        content = [{"type": "text", "text": body}, *images]
+    if images or audio:
+        content = [{"type": "text", "text": body}, *(images or []), *(audio or [])]
     return [{"role": "system", "content": VERIFIER_SYSTEM}, {"role": "user", "content": content}]
 
 

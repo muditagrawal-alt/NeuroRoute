@@ -14,6 +14,10 @@ def test_confidence_helpers():
     v = confidence.parse_verdict('noise {"score": 0.3, "issues": ["math_error", "bogus"], "note": "x"}')
     assert v.score == 0.3 and v.issues == ["math_error"]
     assert confidence.parse_verdict("garbage").score == 0.5
+    assert confidence.normalize_answer("Answer: 10") == "10"
+    assert confidence.normalize_answer("Answer: 100") == "100"
+    assert confidence.normalize_answer("Answer: 10.0") == "10"
+    assert confidence.agreement(["Answer: 10", "Answer: 100", "Answer: 100"])[1] == 1
 
 
 def test_final_number_and_arithmetic_signal():
@@ -59,7 +63,8 @@ def test_models_without_token_probabilities_are_verified_sooner():
     from app.routing.policy import RouteOptions
     from app.routing.risk import RiskAssessment
 
-    f = Features(text="q", prompt_tokens=5, n_turns=1, has_image=False, has_code=False, math_score=0.0,
+    f = Features(text="q", prompt_tokens=5, n_turns=1, has_image=False, has_audio=False,
+                 has_code=False, math_score=0.0,
                  reasoning_hits=0, simple_hits=0, multi_step=False, needs_fresh=False, doc_similarity=0.0,
                  embedding=np.zeros(4))
     est = Estimate(0.1, "T0", {"T0": 0.9, "T1": 0.95, "T2": 0.97, "T3": 0.99}, "memory", [])

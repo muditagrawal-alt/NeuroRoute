@@ -24,8 +24,8 @@ tiers:
     - {provider: ollama, model: "qwen3.5:9b", params: {reasoning_effort: none}}
     - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
   V:   # vision (+ audio on gemma4)
-    - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
-    - {provider: ollama, model: "qwen3.5:9b", params: {reasoning_effort: none}}
+    - {provider: ollama, model: "gemma4:12b", modalities: [text, image, audio], params: {reasoning_effort: none}}
+    - {provider: ollama, model: "qwen3.5:9b", modalities: [text, image], params: {reasoning_effort: none}}
   J:   # verifier: a different model family from the Qwen generators
-    - {provider: ollama, model: "gemma4:12b", params: {reasoning_effort: none}}
+    - {provider: ollama, model: "gemma4:12b", modalities: [text, image, audio], params: {reasoning_effort: none}}
     - {provider: ollama, model: "qwen2.5:7b-instruct"}

@@ -15,26 +15,37 @@ from app.routing.policy import PRESETS, RouteOptions
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+GENERATION_TIERS = {"T0", "T1", "T2", "T3", "V"}
+
+
+def _resolve_tier_model(model: str, opts: RouteOptions) -> str:
+    if not model.startswith("neuroroute/tier/"):
+        return model
+    tier = model.rsplit("/", 1)[-1]
+    if tier not in GENERATION_TIERS:
+        raise HTTPException(400, f"{tier!r} is not an answer generation tier")
+    opts.force_tier = tier
+    return "neuroroute/auto"
 
 
 @router.get("/v1/models")
 async def list_models(request: Request):
     registry = request.app.state.services.registry
     presets = [f"neuroroute/{p}" for p in PRESETS]
-    tiers = [f"neuroroute/tier/{t}" for t in registry.tiers if registry.has_tier(t)]
+    tiers = [f"neuroroute/tier/{t}" for t in ("T0", "T1", "T2", "T3", "V")
+             if registry.has_tier(t)]
     return {"object": "list", "data": [{"id": m, "object": "model", "owned_by": "neuroroute"}
                                        for m in presets + tiers]}
 
 
 @router.post("/v1/route/plan")
-async def route_plan(body: ChatRequest, request: Request, _: int | None = ApiKeyDep):
+async def route_plan(body: ChatRequest, request: Request, api_key_id: int | None = ApiKeyDep):
     """Dry run: the pathway the router would choose for this request. No model is called."""
     opts, model = body.neuroroute or RouteOptions(), body.model
-    if model.startswith("neuroroute/tier/"):
-        opts.force_tier = model.rsplit("/", 1)[-1]
-        model = "neuroroute/auto"
+    model = _resolve_tier_model(model, opts)
     try:
-        return await request.app.state.services.orchestrator.preview(body.messages, model, opts, body.passthrough())
+        return await request.app.state.services.orchestrator.preview(
+            body.messages, model, opts, body.passthrough(), owner=api_key_id)
     except AllProvidersFailed as e:  # no tier is configured at all (no provider keys)
         raise HTTPException(503, {"message": "no model provider is configured for this tier", "tier": e.tier,
                                   "attempts": e.attempts}) from e
@@ -54,9 +65,37 @@ async def chat_completions(body: ChatRequest, request: Request, background: Back
         if wait is not None:
             raise HTTPException(429, "account rate limit reached; try again shortly",
                                 headers={"Retry-After": str(int(wait) + 1)})
-    if model.startswith("neuroroute/tier/"):
-        opts.force_tier = model.rsplit("/", 1)[-1]
-        model = "neuroroute/auto"
+    model = _resolve_tier_model(model, opts)
+    created = int(time.time())
+    if body.stream:
+        queue: asyncio.Queue = asyncio.Queue()
+        trace_holder = {}
+        trace_ready = asyncio.Event()
+
+        async def on_chunk(delta: str) -> None:
+            await queue.put(("delta", delta))
+
+        def on_trace(trace) -> None:
+            trace_holder["trace"] = trace
+            trace_ready.set()
+
+        async def execute_streamed():
+            try:
+                result = await services.orchestrator.run(
+                    body.messages, model=model, opts=opts, temperature=body.temperature,
+                    max_tokens=body.max_tokens or body.max_completion_tokens, passthrough=body.passthrough(),
+                    owner=api_key_id, stream_callback=on_chunk, on_trace=on_trace)
+                await queue.put(("done", result))
+            except Exception as exc:
+                await queue.put(("error", exc))
+
+        task = asyncio.create_task(execute_streamed())
+        await trace_ready.wait()
+        trace = trace_holder["trace"]
+        return StreamingResponse(
+            _stream_live(completion_id="chatcmpl-" + trace.id, created=created, model=body.model,
+                         queue=queue, task=task, services=services, api_key_id=api_key_id),
+            media_type="text/event-stream", headers={"x-neuroroute-trace-id": trace.id})
     try:
         result = await services.orchestrator.run(
             body.messages, model=model, opts=opts, temperature=body.temperature,
@@ -69,7 +108,6 @@ async def chat_completions(body: ChatRequest, request: Request, background: Back
     trace = result.trace
     background.add_task(_persist, services, trace, api_key_id)
 
-    created = int(time.time())
     completion_id = "chatcmpl-" + trace.id
     # Usage of the call that produced the returned answer; every internal call (verifier, escalations)
     # is itemised in the `neuroroute` trace block.
@@ -81,9 +119,6 @@ async def chat_completions(body: ChatRequest, request: Request, background: Back
     headers = {"x-neuroroute-trace-id": trace.id}
     extra = {"neuroroute": trace.summary()} if opts.return_trace else {}
 
-    if body.stream:
-        return StreamingResponse(_stream(completion_id, created, body.model, result, extra),
-                                 media_type="text/event-stream", headers=headers)
     message = {"role": "assistant", "content": result.answer or (None if result.tool_calls else "")}
     if result.tool_calls:
         message["tool_calls"] = result.tool_calls
@@ -135,3 +170,42 @@ async def _stream(cid: str, created: int, model: str, result, extra: dict):
         yield chunk({"tool_calls": [{"index": i, **tc} for i, tc in enumerate(result.tool_calls)]})
     yield chunk({}, result.finish_reason, **extra)
     yield "data: [DONE]\n\n"
+
+
+async def _stream_live(completion_id: str, created: int, model: str, queue: asyncio.Queue,
+                       task: asyncio.Task, services, api_key_id: int | None):
+    """Forward provider deltas when the plan has no checks; otherwise stream the checked answer at the end."""
+    def chunk(delta: dict, finish: str | None = None, **more) -> str:
+        return "data: " + json.dumps({"id": completion_id, "object": "chat.completion.chunk", "created": created,
+                                      "model": model, "choices": [{"index": 0, "delta": delta,
+                                                                   "finish_reason": finish}], **more}) + "\n\n"
+
+    emitted = False
+    yield chunk({"role": "assistant"})
+    try:
+        while True:
+            kind, payload = await queue.get()
+            if kind == "delta":
+                emitted = True
+                yield chunk({"content": payload})
+                continue
+            if kind == "error":
+                yield "data: " + json.dumps({"error": {"message": str(payload), "type": "stream_error"}}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                return
+            result = payload
+            if not emitted:
+                for i in range(0, len(result.answer), 48):
+                    yield chunk({"content": result.answer[i:i + 48]})
+                    await asyncio.sleep(0)
+            if result.tool_calls:
+                yield chunk({"tool_calls": [{"index": i, **tc}
+                                              for i, tc in enumerate(result.tool_calls)]})
+            await _persist(services, result.trace, api_key_id)
+            yield chunk({}, result.finish_reason, neuroroute=result.trace.summary())
+            yield "data: [DONE]\n\n"
+            return
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)

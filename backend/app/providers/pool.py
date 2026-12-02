@@ -12,7 +12,7 @@ import openai
 from app.core.config import Settings
 from app.core.messages import Message, all_text, estimate_tokens
 from app.providers.quota import QuotaManager
-from app.providers.registry import ModelRef, Registry
+from app.providers.registry import ModelRef, Registry, model_family
 
 
 @dataclass
@@ -96,16 +96,19 @@ def summarize_logprobs(content: list[dict] | None, text: str) -> dict | None:
     }
 
 Caller = Callable[[ModelRef, list[Message], dict[str, Any]], Awaitable[CallOutput]]
+StreamCaller = Callable[[ModelRef, list[Message], dict[str, Any], Callable[[str], Awaitable[None]]],
+                        Awaitable[CallOutput]]
 
 
 class ProviderPool:
     def __init__(self, settings: Settings, registry: Registry, quota: QuotaManager,
-                 caller: Caller | None = None):
+                 caller: Caller | None = None, stream_caller: StreamCaller | None = None):
         self.settings = settings
         self.registry = registry
         self.quota = quota
         self._clients: dict[str, openai.AsyncOpenAI] = {}
         self._caller = caller or self._openai_call
+        self._stream_caller = stream_caller or getattr(caller, "stream", None) or self._openai_stream_call
 
     def _client(self, provider: str) -> openai.AsyncOpenAI:
         if provider not in self._clients:
@@ -151,10 +154,107 @@ class ProviderPool:
             tool_calls=tool_calls,
         )
 
-    async def complete(self, tier: str, messages: list[Message], **params: Any) -> LLMResult:
+    async def _openai_stream_call(self, ref: ModelRef, messages: list[Message], params: dict,
+                                  on_chunk: Callable[[str], Awaitable[None]]) -> CallOutput:
+        try:
+            stream = await self._client(ref.provider).chat.completions.create(
+                model=ref.model, messages=messages, stream=True, **params)
+            pieces, finish_reason = [], None
+            async for event in stream:
+                if not event.choices:
+                    continue
+                choice = event.choices[0]
+                delta = choice.delta.content
+                if isinstance(delta, str) and delta:
+                    pieces.append(delta)
+                    await on_chunk(delta)
+                if choice.finish_reason:
+                    finish_reason = choice.finish_reason
+            text = "".join(pieces)
+            return CallOutput(text=text, finish_reason=finish_reason,
+                              tokens_in=estimate_tokens(all_text(messages)),
+                              tokens_out=estimate_tokens(text),
+                              headers={k.lower(): v for k, v in stream.response.headers.items()})
+        except openai.APIStatusError as e:
+            retry_after = None
+            try:
+                retry_after = float(e.response.headers.get("retry-after", "") or 0) or None
+            except (ValueError, AttributeError):
+                pass
+            raise ProviderError(e.status_code, str(e), retry_after) from e
+        except (openai.APITimeoutError, openai.APIConnectionError) as e:
+            raise ProviderError(0, str(e)) from e
+
+    async def stream_complete(self, tier: str, messages: list[Message],
+                              on_chunk: Callable[[str], Awaitable[None]], *,
+                              required_modalities: set[str] | None = None,
+                              **params: Any) -> LLMResult:
+        """Stream one answer, failing over only before any text has reached the client."""
         attempts: list[dict] = []
         expected = estimate_tokens(all_text(messages)) + int(params.get("max_tokens") or 512) // 2
-        for ref in self.registry.candidates(tier):
+        for ref in self.registry.candidates(tier, required_modalities):
+            if not self.quota.available(ref, expected):
+                attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
+                continue
+            self.quota.acquire(ref)
+            call_params = {**ref.params, **{
+                k: v for k, v in params.items()
+                if v is not None and (k not in MODEL_SPECIFIC_PARAMS or k in ref.params)}}
+            call_params.pop("logprobs", None)  # provider logprobs commonly conflict with streaming
+            if ref.timeout_s:
+                call_params["timeout"] = ref.timeout_s
+            started = time.perf_counter()
+            pieces: list[str] = []
+
+            async def collect(chunk: str, _pieces=pieces) -> None:
+                _pieces.append(chunk)
+                await on_chunk(chunk)
+
+            try:
+                out = await self._stream_caller(ref, messages, call_params, collect)
+            except ProviderError as e:
+                self.quota.on_failure(ref, e.status, str(e), e.retry_after)
+                attempts.append({"model": ref.key, "error": e.status})
+                if pieces:
+                    raise AllProvidersFailed(tier, attempts) from e
+                continue
+            except Exception as e:
+                self.quota.on_failure(ref, 0, str(e))
+                attempts.append({"model": ref.key, "error": 0})
+                if pieces:
+                    raise AllProvidersFailed(tier, attempts) from e
+                continue
+            latency = int((time.perf_counter() - started) * 1000)
+            used_in = out.tokens_in or estimate_tokens(all_text(messages))
+            used_out = out.tokens_out or estimate_tokens(out.text)
+            used = used_in + used_out
+            self.quota.on_success(ref, out.headers, used)
+            attempts.append({"model": ref.key, "ok": True})
+            return LLMResult(text=out.text, tier=tier, provider=ref.provider, model=ref.model,
+                             tokens_in=out.tokens_in or estimate_tokens(all_text(messages)),
+                             tokens_out=out.tokens_out or estimate_tokens(out.text), latency_ms=latency,
+                             finish_reason=out.finish_reason, attempts=attempts, logprobs=None,
+                             tool_calls=out.tool_calls)
+        raise AllProvidersFailed(tier, attempts)
+
+    async def complete(self, tier: str, messages: list[Message], *, required_modalities: set[str] | None = None,
+                       exclude_family: str | None = None, **params: Any) -> LLMResult:
+        attempts: list[dict] = []
+        expected = estimate_tokens(all_text(messages)) + int(params.get("max_tokens") or 512) // 2
+        all_candidates = self.registry.candidates(tier, required_modalities)
+        if exclude_family:
+            candidates = [ref for ref in all_candidates if model_family(ref.model) != exclude_family]
+            fallback = [ref for ref in all_candidates if model_family(ref.model) == exclude_family]
+        else:
+            candidates, fallback = all_candidates, []
+        fallback_started = False
+        for ref in [*candidates, *fallback]:
+            if ref in fallback and not fallback_started:
+                # Preserve availability if every independent verifier is unavailable, while making
+                # the correlated fallback visible in the trace.
+                attempts.append({"skipped_family_exclusion": exclude_family,
+                                 "reason": "independent verifier unavailable"})
+                fallback_started = True
             if not self.quota.available(ref, expected):
                 attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
                 continue

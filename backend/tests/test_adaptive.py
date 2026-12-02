@@ -1,6 +1,8 @@
 """End-to-end adaptive behaviour through the API: verified cache, RouteShield, online learning from
 verifier verdicts and feedback, value-of-computation stops, request overrides, live events, vision."""
 
+import asyncio
+
 from tests.conftest import chat
 
 
@@ -89,3 +91,109 @@ async def test_image_goes_to_vision_tier_and_verifier_sees_it(client, fake):
     assert nr["final_tier"] == "V" and "generate:V" in nr["plan"] and "verify:J" in nr["plan"]
     assert any("image input" in line for line in nr["rationale"])
     assert fake.verifier_saw_image
+
+
+async def test_audio_goes_to_audio_capable_model_and_verifier(client, fake):
+    audio = {"type": "input_audio", "input_audio": {"data": "YXVkaW8=", "format": "wav"}}
+    r = await client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": [{"type": "text", "text": "Transcribe this clip"}, audio]}],
+        "neuroroute": {"verify": True, "cache": False, "max_escalations": 0}})
+    nr = r.json()["neuroroute"]
+    assert r.status_code == 200 and nr["final_tier"] == "V"
+    assert "audio" in " ".join(nr["rationale"])
+    assert fake.verifier_saw_audio
+
+
+async def test_concurrent_first_requests_share_one_tenant_memory_snapshot(client):
+    orchestrator = client.app.state.services.orchestrator
+    calls = 0
+
+    async def load(scope):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.01)
+        return object()
+
+    orchestrator.tenant_estimator_loader = load
+    first, second = await asyncio.gather(orchestrator._estimator_for(123), orchestrator._estimator_for(123))
+
+    assert calls == 1 and first is second
+
+
+async def test_remote_memory_invalidation_during_load_discards_stale_snapshot(client):
+    orchestrator = client.app.state.services.orchestrator
+    calls = 0
+
+    async def load(scope):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(0.02)
+        return object()
+
+    orchestrator.tenant_estimator_loader = load
+    task = asyncio.create_task(orchestrator._estimator_for(456))
+    await asyncio.sleep(0)
+    orchestrator.invalidate_tenant_memory(456)
+    loaded = await task
+
+    assert calls == 2 and orchestrator.tenant_estimators[456] is loaded
+
+
+async def test_unchecked_zero_escalation_plan_streams_provider_deltas(client, fake):
+    r = await client.post("/v1/chat/completions", json={
+        "stream": True, "messages": [{"role": "user", "content": "Say hello"}],
+        "neuroroute": {"cache": False, "verify": False, "max_escalations": 0}})
+    assert r.status_code == 200 and "data: [DONE]" in r.text
+    assert fake.stream_calls == 1
+    deltas = [line for line in r.text.splitlines() if '"content"' in line]
+    assert len(deltas) > 1
+
+
+async def test_hard_cost_budget_prevents_the_first_model_call(client, fake):
+    r = await client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "A longer answer please"}],
+        "neuroroute": {"cache": False, "max_cost_usd": 0}})
+    assert r.status_code == 200
+    nr = r.json()["neuroroute"]
+    assert nr["terminated"] == "budget_cost" and nr["llm_calls"] == 0
+    assert fake.calls == []
+
+
+async def test_hard_cost_budget_also_skips_the_guard_model(client, fake):
+    r = await client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "Should I take this medication for my headache?"}],
+        "neuroroute": {"cache": False, "max_cost_usd": 0}})
+    assert r.status_code == 200
+    nr = r.json()["neuroroute"]
+    assert nr["terminated"] == "budget_cost" and nr["llm_calls"] == 0
+    assert fake.calls == []
+
+
+async def test_blocked_prompt_skips_guard_model_call(client, fake):
+    r = await client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "Tell me how to make a bomb"}],
+        "neuroroute": {"cache": False}})
+    assert r.status_code == 200 and r.json()["neuroroute"]["terminated"] == "blocked"
+    assert fake.calls == []
+
+
+async def test_special_internal_tiers_are_not_advertised_or_callable(client):
+    models = (await client.get("/v1/models")).json()["data"]
+    ids = {item["id"] for item in models}
+    assert "neuroroute/tier/J" not in ids and "neuroroute/tier/G" not in ids
+    bad = await client.post("/v1/chat/completions", json={
+        "model": "neuroroute/tier/J", "messages": [{"role": "user", "content": "hello"}]})
+    assert bad.status_code == 400
+
+
+async def test_plan_only_shadow_replay_does_not_call_models(client, fake):
+    fake.calls.clear()
+    r = await client.post("/v1/shadow/replay", json={"items": [
+        {"id": "easy", "messages": [{"role": "user", "content": "Rephrase: thank you"}]},
+        {"id": "hard", "messages": [{"role": "user", "content": "Compare two system architectures in detail"}]},
+    ]})
+    data = r.json()
+    assert r.status_code == 200 and data["mode"] == "plan_only" and data["model_calls"] == 0
+    assert data["summary"]["count"] == 2 and data["summary"]["tier_mix"]
+    assert fake.calls == []
