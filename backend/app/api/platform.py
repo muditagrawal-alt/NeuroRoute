@@ -106,16 +106,16 @@ async def traces(request: Request, limit: int = 50, offset: int = 0, tier: str |
                  user_id: int | None = None, _: int | None = ApiKeyDep):
     scope = await trace_scope(request)
     if user_id is not None and scope is None:  # admins can narrow the list to one account
-        scope = await repo.key_ids_of(request.app.state.services.sessionmaker, user_id)
+        scope = await repo.key_ids_of(request.app.state.services.persistence, user_id)
     rows, total = await repo.list_traces(
-        request.app.state.services.sessionmaker, max(1, min(limit, 200)), max(0, offset),
+        request.app.state.services.persistence, max(1, min(limit, 200)), max(0, offset),
         scope, tier, terminated, risk, (q or "").strip()[:100] or None)
     return {"data": rows, "total": total}
 
 
 @router.get("/v1/traces/{trace_id}")
 async def trace_detail(trace_id: str, request: Request, _: int | None = ApiKeyDep):
-    row = await repo.get_trace(request.app.state.services.sessionmaker, trace_id, await trace_scope(request))
+    row = await repo.get_trace(request.app.state.services.persistence, trace_id, await trace_scope(request))
     if row is None:
         raise HTTPException(404, "trace not found")
     return row
@@ -123,12 +123,12 @@ async def trace_detail(trace_id: str, request: Request, _: int | None = ApiKeyDe
 
 @router.get("/v1/stats/summary")
 async def stats_summary(request: Request, window: str = "24h", _: int | None = ApiKeyDep):
-    return await repo.summary(request.app.state.services.sessionmaker, window, await trace_scope(request))
+    return await repo.summary(request.app.state.services.persistence, window, await trace_scope(request))
 
 
 @router.get("/v1/stats/timeseries")
 async def stats_timeseries(request: Request, window: str = "24h", _: int | None = ApiKeyDep):
-    return await repo.timeseries(request.app.state.services.sessionmaker, window, await trace_scope(request))
+    return await repo.timeseries(request.app.state.services.persistence, window, await trace_scope(request))
 
 
 @router.get("/v1/stats/stream")
@@ -157,14 +157,14 @@ async def stats_stream(request: Request, _: int | None = ApiKeyDep):
 async def feedback(body: FeedbackRequest, request: Request, api_key_id: int | None = ApiKeyDep):
     services = request.app.state.services
     scope = await trace_scope(request)
-    ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, scope)
+    ok = await repo.set_feedback(services.persistence, body.trace_id, body.rating, body.correct, scope)
     # Traces are stored by a background task after the response is sent, so feedback sent straight away can
     # arrive first. If this process just served the trace, give the write a moment.
     for _ in range(20):
         if ok or body.trace_id not in services.orchestrator._recent:
             break
         await asyncio.sleep(0.05)
-        ok = await repo.set_feedback(services.sessionmaker, body.trace_id, body.rating, body.correct, scope)
+        ok = await repo.set_feedback(services.persistence, body.trace_id, body.rating, body.correct, scope)
     if not ok:
         raise HTTPException(404, "trace not found")
     # Anonymous public-demo feedback is recorded but never trains the shared router: otherwise anyone could
@@ -184,9 +184,14 @@ async def providers_health(request: Request, _: int | None = ApiKeyDep):
 @router.post("/admin/keys", dependencies=[AdminDep])
 async def create_key(body: CreateKeyRequest, request: Request):
     key = new_key()
-    async with request.app.state.services.sessionmaker() as s:
-        row = ApiKey(name=body.name, key_hash=hash_key(key), prefix=key[:12])
-        s.add(row)
-        await s.commit()
-        await s.refresh(row)
+    services = request.app.state.services
+    if services.storage is not None:
+        row = ApiKey(name=body.name, key_hash=hash_key(key), prefix=key[:12], user_id=None, revoked=False)
+        await services.storage.create_api_key(row)
+    else:
+        async with services.sessionmaker() as s:
+            row = ApiKey(name=body.name, key_hash=hash_key(key), prefix=key[:12])
+            s.add(row)
+            await s.commit()
+            await s.refresh(row)
     return {"id": row.id, "name": row.name, "key": key, "note": "store this key now; it is not shown again"}
