@@ -46,7 +46,7 @@ class KeyRequest(BaseModel):
 
 async def signup_open(services) -> bool:
     """The admin's switch in the console wins over the NR_ALLOW_SIGNUP default."""
-    return bool(await get_setting(services.sessionmaker, "signup_open", services.settings.signup_open_by_default))
+    return bool(await get_setting(services.persistence, "signup_open", services.settings.signup_open_by_default))
 
 
 def _user_dict(u: User) -> dict:
@@ -88,20 +88,40 @@ async def signup(body: SignupRequest, request: Request, response: Response):
     if not EMAIL_RE.match(email):
         raise HTTPException(422, "enter a valid email address")
     password_hash = await asyncio.to_thread(hash_password, body.password)
-    async with services.sessionmaker() as s:
-        if (await s.execute(select(User.id).where(User.email == email))).scalar_one_or_none() is not None:
+    if services.storage is not None:
+        storage = services.storage
+        if await storage.get_user_by_email(email) is not None:
             raise HTTPException(409, "an account with this email already exists")
-        first = (await s.execute(select(func.count(User.id)))).scalar_one() == 0
+        first = await storage.count_users() == 0
         user = User(email=email, name=body.name.strip() or email.split("@")[0], password_hash=password_hash,
-                    role="admin" if first else "member")
-        s.add(user)
+                    role="admin" if first else "member", disabled=False)
         try:
-            await s.flush()
-        except IntegrityError:  # two sign-ups with the same email at the same moment
-            raise HTTPException(409, "an account with this email already exists") from None
-        await create_api_key(s, CONSOLE_KEY_NAME, user.id)
-        token = await create_session(s, user, services.settings.session_days)
-        await s.commit()
+            await storage.create_user(user)
+            await create_api_key(storage, CONSOLE_KEY_NAME, user.id)
+            token = await create_session(storage, user, services.settings.session_days)
+        except Exception:
+            # Catalyst Data Store does not support multi-table transactions. Remove partial signup rows.
+            if user.id:
+                await storage.delete_keys_for_user(user.id)
+                await storage.delete_user(user.id)
+            if await storage.get_user_by_email(email) is not None:
+                raise HTTPException(409, "an account with this email already exists") from None
+            raise
+    else:
+        async with services.sessionmaker() as s:
+            if (await s.execute(select(User.id).where(User.email == email))).scalar_one_or_none() is not None:
+                raise HTTPException(409, "an account with this email already exists")
+            first = (await s.execute(select(func.count(User.id)))).scalar_one() == 0
+            user = User(email=email, name=body.name.strip() or email.split("@")[0], password_hash=password_hash,
+                        role="admin" if first else "member")
+            s.add(user)
+            try:
+                await s.flush()
+            except IntegrityError:  # two sign-ups with the same email at the same moment
+                raise HTTPException(409, "an account with this email already exists") from None
+            await create_api_key(s, CONSOLE_KEY_NAME, user.id)
+            token = await create_session(s, user, services.settings.session_days)
+            await s.commit()
     _set_cookie(request, response, token)
     return {"user": _user_dict(user)}
 
@@ -111,16 +131,27 @@ async def login(body: LoginRequest, request: Request, response: Response):
     services = request.app.state.services
     _throttle(request, "login")
     email = body.email.strip().lower()
-    async with services.sessionmaker() as s:
-        user = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if services.storage is not None:
+        storage = services.storage
+        user = await storage.get_user_by_email(email)
         ok = await asyncio.to_thread(verify_password, body.password, user.password_hash if user else None)
         if not ok or user is None:
             raise HTTPException(401, "wrong email or password")
         if user.disabled:
             raise HTTPException(403, "this account is suspended; contact the administrator")
-        await s.execute(delete(SessionRow).where(SessionRow.expires_at < datetime.now(UTC)))
-        token = await create_session(s, user, services.settings.session_days)
-        await s.commit()
+        await storage.delete_expired_sessions()
+        token = await create_session(storage, user, services.settings.session_days)
+    else:
+        async with services.sessionmaker() as s:
+            user = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
+            ok = await asyncio.to_thread(verify_password, body.password, user.password_hash if user else None)
+            if not ok or user is None:
+                raise HTTPException(401, "wrong email or password")
+            if user.disabled:
+                raise HTTPException(403, "this account is suspended; contact the administrator")
+            await s.execute(delete(SessionRow).where(SessionRow.expires_at < datetime.now(UTC)))
+            token = await create_session(s, user, services.settings.session_days)
+            await s.commit()
     _set_cookie(request, response, token)
     return {"user": _user_dict(user)}
 
@@ -129,9 +160,13 @@ async def login(body: LoginRequest, request: Request, response: Response):
 async def logout(request: Request, response: Response):
     cookie = request.cookies.get(SESSION_COOKIE)
     if cookie:
-        async with request.app.state.services.sessionmaker() as s:
-            await s.execute(delete(SessionRow).where(SessionRow.token_hash == hash_key(cookie)))
-            await s.commit()
+        services = request.app.state.services
+        if services.storage is not None:
+            await services.storage.delete_session(hash_key(cookie))
+        else:
+            async with services.sessionmaker() as s:
+                await s.execute(delete(SessionRow).where(SessionRow.token_hash == hash_key(cookie)))
+                await s.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
     return {"ok": True}
 
@@ -142,8 +177,12 @@ async def session(request: Request):
     cookie = request.cookies.get(SESSION_COOKIE)
     user = None
     if cookie:
-        async with request.app.state.services.sessionmaker() as s:
-            user = await session_user(s, cookie)
+        services = request.app.state.services
+        if services.storage is not None:
+            user = await session_user(services.storage, cookie)
+        else:
+            async with services.sessionmaker() as s:
+                user = await session_user(s, cookie)
     services = request.app.state.services
     return {"user": _user_dict(user) if user else None, "profile": services.settings.profile,
             "signup_open": await signup_open(services)}
@@ -158,10 +197,15 @@ async def me(request: Request, user: User = UserDep):
 
 @router.get("/v1/keys")
 async def list_keys(request: Request, user: User = UserDep):
-    async with request.app.state.services.sessionmaker() as s:
-        await console_key_id(s, user)
-        rows = (await s.execute(select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked.is_(False))
-                                .order_by(ApiKey.id))).scalars().all()
+    services = request.app.state.services
+    if services.storage is not None:
+        await console_key_id(services.storage, user)
+        rows = await services.storage.list_api_keys(user.id, active_only=True)
+    else:
+        async with services.sessionmaker() as s:
+            await console_key_id(s, user)
+            rows = (await s.execute(select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked.is_(False))
+                                    .order_by(ApiKey.id))).scalars().all()
     return {"data": [_key_dict(k) for k in rows]}
 
 
@@ -170,24 +214,41 @@ async def create_key(body: KeyRequest, request: Request, user: User = UserDep):
     name = body.name.strip()
     if not name or name == CONSOLE_KEY_NAME:
         raise HTTPException(422, "choose a different name")
-    async with request.app.state.services.sessionmaker() as s:
-        n = (await s.execute(select(func.count(ApiKey.id)).where(
-            ApiKey.user_id == user.id, ApiKey.revoked.is_(False)))).scalar_one()
+    services = request.app.state.services
+    if services.storage is not None:
+        n = await services.storage.count_active_keys(user.id)
         if n >= MAX_KEYS:
             raise HTTPException(409, f"limit of {MAX_KEYS} active keys reached; revoke one first")
-        row, key = await create_api_key(s, name, user.id)
-        await s.commit()
+        row, key = await create_api_key(services.storage, name, user.id)
+    else:
+        async with services.sessionmaker() as s:
+            n = (await s.execute(select(func.count(ApiKey.id)).where(
+                ApiKey.user_id == user.id, ApiKey.revoked.is_(False)))).scalar_one()
+            if n >= MAX_KEYS:
+                raise HTTPException(409, f"limit of {MAX_KEYS} active keys reached; revoke one first")
+            row, key = await create_api_key(s, name, user.id)
+            await s.commit()
     return {**_key_dict(row), "key": key}
 
 
 @router.delete("/v1/keys/{key_id}")
 async def revoke_key(key_id: int, request: Request, user: User = UserDep):
-    async with request.app.state.services.sessionmaker() as s:
-        row = await s.get(ApiKey, key_id)
+    services = request.app.state.services
+    if services.storage is not None:
+        row = await services.storage.get_api_key(key_id)
         if row is None or row.user_id != user.id:
             raise HTTPException(404, "key not found")
         if row.name == CONSOLE_KEY_NAME:
             raise HTTPException(409, "the Console key is used by this dashboard and can't be revoked")
         row.revoked = True
-        await s.commit()
+        await services.storage.update_api_key(row)
+    else:
+        async with services.sessionmaker() as s:
+            row = await s.get(ApiKey, key_id)
+            if row is None or row.user_id != user.id:
+                raise HTTPException(404, "key not found")
+            if row.name == CONSOLE_KEY_NAME:
+                raise HTTPException(409, "the Console key is used by this dashboard and can't be revoked")
+            row.revoked = True
+            await s.commit()
     return {"ok": True}
