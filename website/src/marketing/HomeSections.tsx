@@ -28,7 +28,7 @@ const LOGOS: LogoItem[] = [{ node: <span className="text-xl font-semibold tracki
 /** Section heading whose characters rise into place, scrubbed by scroll. */
 export function Heading({ children, id, className = "" }: { children: string; id?: string; className?: string }) {
   return (
-    <div id={id} className={className}>
+    <div id={id} className={`scroll-mt-20 ${className}`}>
       <ScrollFloat containerClassName="!my-0" stagger={0.02} scrollStart="top bottom-=5%" scrollEnd="top center+=10%"
         textClassName="!text-[clamp(2rem,4.4vw,3.8rem)] !font-semibold !leading-[1.04] !text-left tracking-[-0.035em]">
         {children}
@@ -324,7 +324,7 @@ export function Adopt() {
     <section aria-labelledby="adopt-title" className="py-24 md:py-32">
       <Container className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
-          <h2 id="adopt-title" className="text-4xl font-semibold tracking-[-0.03em] md:text-5xl">Change one line. Keep your code.</h2>
+          <h2 id="adopt-title" className="scroll-mt-20 text-4xl font-semibold tracking-[-0.03em] md:text-5xl">Change one line. Keep your code.</h2>
           <p className="mt-5 max-w-[42ch] text-lg leading-relaxed text-muted">It speaks the OpenAI API, tool calls and JSON mode included. Run it on a laptop with local models or on free cloud tiers.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <LinkButton to={user ? "/app/keys" : "/signup"} size="lg">{user ? "Get an API key" : "Create your account"} <ArrowRight size={16} weight="bold" /></LinkButton>
