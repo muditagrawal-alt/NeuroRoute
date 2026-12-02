@@ -1,19 +1,20 @@
 import { ArrowRight, ArrowUp, ArrowUpRight, GithubLogo, List, Moon, Sun, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { Container, cx, LinkButton, Logo, LogoMark } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { links } from "../lib/site";
-import { SmoothScroll } from "../lib/smooth";
+import { SmoothScroll, useScrollTo } from "../lib/smooth";
 import { useTheme } from "../lib/theme";
 import CatButton from "./cat/CatButton";
 
 const NAV = [
-  { to: "/platform", label: "Platform" },
-  { to: "/benchmarks", label: "Benchmarks" },
-  { to: "/security", label: "Security" },
-  { to: "/developers", label: "Developers" },
+  { to: "/#cap-title", label: "Platform" },
+  { to: "/#how", label: "How it works" },
+  { to: "/#proof-title", label: "Benchmarks" },
+  { to: "/#guard-title", label: "Security" },
+  { to: "/#adopt-title", label: "Developers" },
 ];
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -29,8 +30,7 @@ function HomeLink({ className = "" }: { className?: string }) {
   );
 }
 
-/** A floating bar: drops in on load, narrows once the page scrolls, slides away while scrolling down and
- *  returns on the way up. A highlight follows the pointer across the links. */
+/** A fixed bar that stays in view, narrows after scrolling, and highlights the hovered section link. */
 function Header() {
   const { user } = useAuth();
   const { theme, toggle } = useTheme();
@@ -38,14 +38,11 @@ function Header() {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 160, damping: 32, mass: 0.3 });
   useMotionValueEvent(scrollY, "change", (y) => {
-    const prev = scrollY.getPrevious() ?? 0;
     setScrolled(y > 24);
-    if (Math.abs(y - prev) > 4) setHidden(y > 480 && y > prev);
   });
   useEffect(() => setOpen(false), [pathname]);
 
@@ -53,7 +50,7 @@ function Header() {
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pt-3 sm:px-5">
       <motion.div
         initial={reduce ? false : { y: -96, opacity: 0 }}
-        animate={{ y: hidden && !open ? -96 : 0, opacity: 1, maxWidth: scrolled ? 920 : 1240 }}
+        animate={{ y: 0, opacity: 1, maxWidth: scrolled ? 920 : 1240 }}
         transition={{ type: "spring", stiffness: 260, damping: 30 }}
         className="pointer-events-auto relative mx-auto overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[0_10px_30px_rgb(0_0_0/0.16)]"
       >
@@ -62,14 +59,12 @@ function Header() {
             <HomeLink />
             <nav aria-label="Main" className="hidden items-center md:flex" onMouseLeave={() => setHover(null)}>
               {NAV.map((n) => (
-                <NavLink key={n.to} to={n.to} onMouseEnter={() => setHover(n.to)} onFocus={() => setHover(n.to)} onBlur={() => setHover(null)}
-                  className={({ isActive }) => cx("relative px-3 py-2 text-sm transition-colors", isActive || hover === n.to ? "text-fg" : "text-muted")}>
-                  {({ isActive }) => (<>
-                    {hover === n.to && <motion.span layoutId="nav-hover" className="absolute inset-0 rounded-md bg-surface-2" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
-                    <span className="relative">{n.label}</span>
-                    {isActive && <motion.span layoutId="nav-active" className="absolute inset-x-3 -bottom-px h-0.5 bg-accent" />}
-                  </>)}
-                </NavLink>
+                <Link key={n.to} to={n.to} onMouseEnter={() => setHover(n.to)} onFocus={() => setHover(n.to)} onBlur={() => setHover(null)}
+                  className={cx("relative px-3 py-2 text-sm transition-colors", hash === n.to.slice(1) || hover === n.to ? "text-fg" : "text-muted")}>
+                  {hover === n.to && <motion.span layoutId="nav-hover" className="absolute inset-0 rounded-md bg-surface-2" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+                  <span className="relative">{n.label}</span>
+                  {hash === n.to.slice(1) && <motion.span layoutId="nav-active" className="absolute inset-x-3 -bottom-px h-0.5 bg-accent" />}
+                </Link>
               ))}
             </nav>
           </div>
@@ -102,7 +97,7 @@ function Header() {
               <div className="grid gap-1 p-3">
                 {NAV.map((n, i) => (
                   <motion.div key={n.to} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 + i * 0.05, duration: 0.3, ease: EASE }}>
-                    <Link to={n.to} className="block rounded-md px-3 py-3 text-base hover:bg-surface-2">{n.label}</Link>
+                    <Link to={n.to} onClick={() => setOpen(false)} className="block rounded-md px-3 py-3 text-base hover:bg-surface-2">{n.label}</Link>
                   </motion.div>
                 ))}
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -188,8 +183,14 @@ function HomeLinkBare({ children }: { children: React.ReactNode }) {
 }
 
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const scrollTo = useScrollTo();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => {
+    if (!hash) return;
+    const target = `#${decodeURIComponent(hash.slice(1))}`;
+    requestAnimationFrame(() => scrollTo(target));
+  }, [hash, scrollTo]);
   return null;
 }
 
