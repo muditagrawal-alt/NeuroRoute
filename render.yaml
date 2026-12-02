@@ -12,6 +12,16 @@ services:
         value: production
       - key: NR_MODELS_FILE
         value: models.yaml
+      - key: NR_EMBEDDER
+        value: hashing
+      - key: NR_ALLOW_SIGNUP
+        value: "false"
+      - key: NR_ADMIN_EMAIL
+        value: owner@neuroroute.local
+      - key: NR_ADMIN_PASSWORD
+        generateValue: true
+      - key: FORWARDED_ALLOW_IPS
+        value: "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
