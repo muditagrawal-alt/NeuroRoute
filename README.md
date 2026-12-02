@@ -117,7 +117,7 @@ See the built-in OpenAPI document at /docs for request and response schemas. Con
 
 ## Development and CI
 
-The GitHub Actions workflow runs Ruff, backend tests, the TypeScript/Vite production build, a Docker image build, and a container smoke test.
+The GitHub Actions workflow runs Ruff, backend tests, the TypeScript/Vite production build, a Docker image build, and a production-mode container smoke test. Manually dispatch `ci` with a deployed HTTPS URL to check the public website and API routes. Dependabot checks Python, npm, Docker images, and GitHub Actions weekly; update pull requests use the same CI checks.
 
     cd backend
     uv run --group dev ruff check app tests ../bench ../scripts
