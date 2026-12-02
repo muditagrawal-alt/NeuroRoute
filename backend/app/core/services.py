@@ -34,11 +34,17 @@ class Services:
     events: EventBus
     engine: object
     sessionmaker: object
+    storage: object | None = None
     memory: ExperienceMemory | None = None
     cache: AnswerCache | None = None
     demo_limiter: DemoLimiter | None = None
     user_limiter: KeyedLimiter | None = None  # per-account request limits
     auth_limiter: KeyedLimiter | None = None  # sign-in / sign-up attempts per IP
+
+    @property
+    def persistence(self):
+        """The active persistent backend passed to repository functions."""
+        return self.storage if self.storage is not None else self.sessionmaker
 
 
 def build_services(settings: Settings, caller: Caller | None = None, embedder=None) -> Services:
@@ -67,7 +73,15 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     events = EventBus(redis_url=settings.nr_redis_url)
     orchestrator = Orchestrator(settings, registry, pool, pricing, embedder, retriever, estimator,
                                 memory=memory, cache=cache, confidence_model=confidence_model, events=events)
-    engine = make_engine(settings.database_url)
+    storage = None
+    if settings.catalyst_storage:
+        from app.db.catalyst import CatalystStore
+
+        engine, sessionmaker = None, None
+        storage = CatalystStore()
+    else:
+        engine = make_engine(settings.database_url)
+        sessionmaker = make_sessionmaker(engine)
     demo = DemoLimiter(settings.demo_rpm_per_ip, settings.demo_daily_cap) if settings.public_demo_key else None
     if settings.production:
         if settings.dev_api_key:
@@ -75,7 +89,7 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
         if settings.admin_token == DEFAULT_ADMIN_TOKEN:
             log.warning("production: ADMIN_TOKEN is not set, so admin endpoints are disabled")
     return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
-                    engine, make_sessionmaker(engine), memory, cache, demo,
+                    engine, sessionmaker, storage, memory, cache, demo,
                     KeyedLimiter(settings.user_rpm, settings.user_daily_cap),
                     KeyedLimiter(10, window_s=300))
 
@@ -93,7 +107,7 @@ async def attach_memory_persistence(services: Services) -> int:
     from app.db import repo
 
     profile, embedder = services.settings.profile, memory.embedder_name
-    rows = await repo.load_experience(services.sessionmaker, profile, embedder)
+    rows = await repo.load_experience(services.persistence, profile, embedder)
     # Old installs wrote every tenant's online labels into this shared profile. Keep only
     # benchmark seed rows as a common prior; new online outcomes use per-key profiles below.
     seed_rows = [r for r in rows if r.source == "benchmark"]
@@ -109,7 +123,7 @@ async def attach_memory_persistence(services: Services) -> int:
         except RuntimeError:
             return
         t = loop.create_task(repo.upsert_experience(
-            services.sessionmaker, profile, embedder, key, np.asarray(vec, dtype=np.float32).tobytes(),
+            services.persistence, profile, embedder, key, np.asarray(vec, dtype=np.float32).tobytes(),
             outcomes, source))
         tasks.add(t)
         t.add_done_callback(tasks.discard)
@@ -124,7 +138,7 @@ async def attach_memory_persistence(services: Services) -> int:
                 return
             async def write_and_notify():
                 await repo.upsert_experience(
-                    services.sessionmaker, scoped_profile, embedder, key,
+                    services.persistence, scoped_profile, embedder, key,
                     np.asarray(vec, dtype=np.float32).tobytes(), outcomes, source)
                 services.events.publish({"type": "memory_update", "owner": scope})
 
@@ -136,7 +150,7 @@ async def attach_memory_persistence(services: Services) -> int:
     async def tenant_estimator(scope: int):
         scoped_profile = f"{profile}-k{scope}"
         memory_for_key = ExperienceMemory(memory.dim, embedder, path=None, max_items=memory.max_items)
-        rows_for_key = await repo.load_experience(services.sessionmaker, scoped_profile, embedder)
+        rows_for_key = await repo.load_experience(services.persistence, scoped_profile, embedder)
         for row in rows_for_key:
             memory_for_key.add(np.frombuffer(row.vector, dtype=np.float32), row.labels,
                                row.source, key=row.key)
