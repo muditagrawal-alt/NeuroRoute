@@ -1,51 +1,139 @@
 name: ci
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      deployment_url:
+        description: HTTPS URL of a deployed NeuroRoute instance
+        required: true
+        default: https://neuroroute-navy.vercel.app
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --group dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: uv sync --locked --group dev
       - run: uv run ruff check app tests ../bench ../scripts
       - run: uv run pytest -q
 
   website:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: website/package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit
       - run: npm run build
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [backend, website]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build image
-        run: docker build -t neuroroute:ci .
-      - name: Smoke-test the container
+        run: docker build --pull -t neuroroute:ci .
+      - name: Smoke-test production defaults
         run: |
-          docker run -d --name nr -p 7860:7860 -e NR_ENV=development neuroroute:ci
-          for i in $(seq 1 60); do curl -fs localhost:7860/healthz && break; sleep 2; done
-          curl -fs localhost:7860/healthz
-          curl -fs localhost:7860/ | grep -q "the inference gateway that checks its answers"
-          curl -fs localhost:7860/app/traces | grep -q "<div id=\"root\">"   # client-side route served
-          curl -fs localhost:7860/auth/session | grep -q '"user":null'
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:7860/v1/nope)" = 404
-          docker logs nr | tail -20
+          set -Eeuo pipefail
+          docker run -d --name nr -p 7860:7860 \
+            -e NR_ADMIN_EMAIL=ci@example.test \
+            -e NR_ADMIN_PASSWORD='ci-smoke-password-42' \
+            -e NR_EMBEDDER=hashing \
+            neuroroute:ci
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://localhost:7860/healthz > /tmp/neuroroute-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          test -s /tmp/neuroroute-health.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok" and d["doc_chunks"] == 0, d' /tmp/neuroroute-health.json
+
+          curl -fsS http://localhost:7860/ > /tmp/neuroroute-home.html
+          grep -q "the inference gateway that checks its answers" /tmp/neuroroute-home.html
+          curl -fsS http://localhost:7860/app/traces > /tmp/neuroroute-traces.html
+          grep -q '<div id="root">' /tmp/neuroroute-traces.html
+
+          config=$(curl -fsS http://localhost:7860/v1/public/config)
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["production"] is True and d["demo_key"] is None, d' "$config"
+
+          session=$(curl -fsS http://localhost:7860/auth/session)
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["user"] is None and d["signup_open"] is False, d' "$session"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+            -d '{"email":"customer@example.test","password":"valid-password-42"}' \
+            http://localhost:7860/auth/signup)" = 403
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+            -H 'authorization: Bearer nr_dev_local' \
+            -d '{"messages":[{"role":"user","content":"hello"}]}' \
+            http://localhost:7860/v1/chat/completions)" = 401
+
+          curl -fsS -c /tmp/neuroroute-cookies.txt -H 'content-type: application/json' \
+            -d '{"email":"ci@example.test","password":"ci-smoke-password-42"}' \
+            http://localhost:7860/auth/login > /tmp/neuroroute-login.json
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["user"]["role"] == "admin"' /tmp/neuroroute-login.json
+          curl -fsS -b /tmp/neuroroute-cookies.txt http://localhost:7860/auth/me | \
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["user"]["role"] == "admin"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:7860/v1/nope)" = 404
+      - name: Show container log on failure
+        if: failure()
+        run: docker logs nr
+      - name: Clean up container
+        if: always()
+        run: docker rm -f nr >/dev/null 2>&1 || true
+
+  deployment-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DEPLOYMENT_URL: ${{ inputs.deployment_url }}
+    steps:
+      - name: Check public production routes
+        run: |
+          set -Eeuo pipefail
+          case "$DEPLOYMENT_URL" in
+            https://*) ;;
+            *) echo "deployment_url must use HTTPS"; exit 1 ;;
+          esac
+          DEPLOYMENT_URL="${DEPLOYMENT_URL%/}"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/" > /tmp/neuroroute-home.html
+          grep -q "the inference gateway that checks its answers" /tmp/neuroroute-home.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/app/traces" > /tmp/neuroroute-traces.html
+          grep -q '<div id="root">' /tmp/neuroroute-traces.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/healthz" > /tmp/neuroroute-health.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok", d' /tmp/neuroroute-health.json
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/auth/session" > /tmp/neuroroute-session.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["user"] is None and d["signup_open"] is False, d' /tmp/neuroroute-session.json
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/v1/public/config" > /tmp/neuroroute-public-config.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["production"] is True, d' /tmp/neuroroute-public-config.json
