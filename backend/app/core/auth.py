@@ -166,15 +166,33 @@ async def require_admin_user(request: Request) -> User:
     return user
 
 
+async def _require_production_admin(services, message: str) -> None:
+    if not services.settings.production:
+        return
+    async with services.sessionmaker() as s:
+        active_admin = (await s.execute(select(User.id).where(
+            User.role == "admin", User.disabled.is_(False)).limit(1))).scalar_one_or_none()
+    if active_admin is None:
+        raise RuntimeError(message)
+
+
 async def ensure_admin(services) -> str | None:
     """Create the owner account from NR_ADMIN_EMAIL / NR_ADMIN_PASSWORD, or bring an existing account with
     that email in line (admin role, not suspended, this password). Returns the email when one is configured."""
     settings = services.settings
     email, password = settings.nr_admin_email.strip().lower(), settings.nr_admin_password
     if not email or not password:
+        await _require_production_admin(
+            services,
+            "Production requires NR_ADMIN_EMAIL and NR_ADMIN_PASSWORD, or an existing active admin account",
+        )
         return None
     if len(password) < 8:
         logging.getLogger(__name__).warning("NR_ADMIN_PASSWORD is shorter than 8 characters; owner account not created")
+        await _require_production_admin(
+            services,
+            "Production requires NR_ADMIN_PASSWORD to be at least 8 characters, or an existing active admin",
+        )
         return None
     async with services.sessionmaker() as s:
         user = (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
