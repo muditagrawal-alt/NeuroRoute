@@ -36,7 +36,8 @@ class Settings(BaseSettings):
     demo_max_tokens: int = 1024
 
     # Accounts for the console. The first account created becomes the admin (sees all traffic).
-    nr_allow_signup: bool | None = True
+    # None keeps local development convenient while requiring production deployments to opt in.
+    nr_allow_signup: bool | None = None
     # Owner account, created (or promoted and re-keyed) on every start when both are set, so a deployment has
     # an admin without anyone signing up. Changing the password here and restarting resets it.
     nr_admin_email: str = ""
