@@ -16,3 +16,7 @@ bench/results/latest-*-smoke*
 backend/artifacts/*.tmp.npz
 .playwright-cli/
 website/tsconfig.tsbuildinfo
+.vercel
+.env
+.env.*
+!.env.example
