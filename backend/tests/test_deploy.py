@@ -71,6 +71,13 @@ async def test_signup_defaults_to_closed_in_production_and_open_in_development(s
                 ).status_code == 403
 
 
+async def test_production_requires_an_explicit_or_existing_admin(settings):
+    prod = settings.model_copy(update={"nr_env": "production", "nr_allow_signup": True})
+    with pytest.raises(RuntimeError, match="NR_ADMIN_EMAIL and NR_ADMIN_PASSWORD"):
+        async with make_client(prod):
+            pass
+
+
 async def test_public_demo_key_is_rate_limited_and_restricted(settings):
     demo = settings.model_copy(update={"public_demo_key": "nr_demo_public", "demo_rpm_per_ip": 2,
                                        "demo_max_tokens": 64})
