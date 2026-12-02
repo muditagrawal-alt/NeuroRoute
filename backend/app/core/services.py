@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 
 from app.cache.semantic_cache import AnswerCache
-from app.core.config import DEFAULT_ADMIN_TOKEN, DEFAULT_DEV_KEY, Settings
+from app.core.config import DEFAULT_ADMIN_TOKEN, Settings
 from app.core.ratelimit import DemoLimiter, KeyedLimiter
 from app.db.session import make_engine, make_sessionmaker
 from app.execution.confidence import ConfidenceModel
@@ -70,8 +70,8 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     engine = make_engine(settings.database_url)
     demo = DemoLimiter(settings.demo_rpm_per_ip, settings.demo_daily_cap) if settings.public_demo_key else None
     if settings.production:
-        if settings.dev_api_key == DEFAULT_DEV_KEY:
-            log.warning("production: the default dev API key is disabled; create keys with POST /admin/keys")
+        if settings.dev_api_key:
+            log.info("production: development API key authentication is disabled")
         if settings.admin_token == DEFAULT_ADMIN_TOKEN:
             log.warning("production: ADMIN_TOKEN is not set, so admin endpoints are disabled")
     return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
