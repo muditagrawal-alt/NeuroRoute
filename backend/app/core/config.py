@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     nvidia_api_key: str = ""
 
     database_url: str = f"sqlite+aiosqlite:///{BACKEND_DIR / 'neuroroute.db'}"
+    nr_storage_backend: str = "sqlalchemy"  # sqlalchemy | catalyst
     nr_redis_url: str = ""  # optional shared event bus and cross-replica memory invalidation
     admin_token: str = DEFAULT_ADMIN_TOKEN
     dev_api_key: str = DEFAULT_DEV_KEY
@@ -78,6 +79,10 @@ class Settings(BaseSettings):
     @property
     def production(self) -> bool:
         return self.nr_env.lower() in ("prod", "production")
+
+    @property
+    def catalyst_storage(self) -> bool:
+        return self.nr_storage_backend.strip().lower() == "catalyst"
 
     @property
     def signup_open_by_default(self) -> bool:
