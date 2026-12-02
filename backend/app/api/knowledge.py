@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.auth import AdminUserDep, ApiKeyDep
+from app.db.catalyst import CatalystStore
 from app.db.models import User
 
 router = APIRouter(prefix="/v1/knowledge")
@@ -61,8 +62,11 @@ async def add_document(body: Document, request: Request, me: User = AdminUserDep
     existing = {r["source"] for r in s.retriever.sources()}
     if source not in existing and len(existing) >= MAX_DOCS:
         raise HTTPException(409, f"limit of {MAX_DOCS} documents reached; remove one first")
-    s.settings.docs_dir.mkdir(parents=True, exist_ok=True)
-    (s.settings.docs_dir / source).write_text(body.text)
+    if isinstance(s.storage, CatalystStore):
+        await s.storage.save_knowledge_document(source, body.text)
+    else:
+        s.settings.docs_dir.mkdir(parents=True, exist_ok=True)
+        (s.settings.docs_dir / source).write_text(body.text)
     chunks = await asyncio.to_thread(s.retriever.replace, source, body.text)
     return {"source": source, "chunks": chunks, "replaced": source in existing}
 
@@ -72,8 +76,11 @@ async def remove_document(source: str, request: Request, me: User = AdminUserDep
     s = request.app.state.services
     if source not in {r["source"] for r in s.retriever.sources()}:
         raise HTTPException(404, "document not found")
-    path = s.settings.docs_dir / _filename(source)
-    if path.is_file():
-        path.unlink()
+    if isinstance(s.storage, CatalystStore):
+        await s.storage.delete_knowledge_document(_filename(source))
+    else:
+        path = s.settings.docs_dir / _filename(source)
+        if path.is_file():
+            path.unlink()
     await asyncio.to_thread(s.retriever.replace, source, None)
     return {"ok": True}
