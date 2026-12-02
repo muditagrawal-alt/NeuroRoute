@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     demo_max_tokens: int = 1024
 
     # Accounts for the console. The first account created becomes the admin (sees all traffic).
-    nr_allow_signup: bool = True
+    nr_allow_signup: bool | None = True
     # Owner account, created (or promoted and re-keyed) on every start when both are set, so a deployment has
     # an admin without anyone signing up. Changing the password here and restarting resets it.
     nr_admin_email: str = ""
@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     @property
     def production(self) -> bool:
         return self.nr_env.lower() in ("prod", "production")
+
+    @property
+    def signup_open_by_default(self) -> bool:
+        """Resolve the signup policy from an explicit override or the environment's safe default."""
+        if self.nr_allow_signup is not None:
+            return self.nr_allow_signup
+        return not self.production
 
     @property
     def profile(self) -> str:
