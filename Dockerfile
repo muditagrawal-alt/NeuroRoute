@@ -37,11 +37,13 @@ RUN mkdir -p /app/.cache
 # copy time, avoiding a recursive chown layer that duplicates the entire dependency tree.
 FROM python:3.12-slim-bookworm
 ARG NR_EMBEDDER=fastembed
+ARG NR_STORAGE_BACKEND=sqlalchemy
 
 # Containers default to the cloud profile (Groq + Gemini + NVIDIA). For the hybrid profile set
 # NR_MODELS_FILE=models.hybrid.yaml and OLLAMA_BASE_URL to an Ollama server the container can reach.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    PORT=7860 NR_MODELS_FILE=models.yaml NR_EMBEDDER=${NR_EMBEDDER} NR_ENV=production \
+    PORT=7860 NR_MODELS_FILE=models.yaml NR_EMBEDDER=${NR_EMBEDDER} \
+    NR_STORAGE_BACKEND=${NR_STORAGE_BACKEND} NR_ENV=production \
     HF_HOME=/app/.cache/huggingface FASTEMBED_CACHE_PATH=/app/.cache/fastembed \
     FORWARDED_ALLOW_IPS=127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 
