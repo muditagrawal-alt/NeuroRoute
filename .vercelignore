@@ -1,0 +1,7 @@
+/*
+!/website
+!/website/**
+/website/.env*
+/website/node_modules/
+/website/.vercel/
+/website/dist/
