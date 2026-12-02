@@ -7,11 +7,20 @@ from sqlalchemy import func, select
 from app.db.models import ExperienceRow, StepRow, TraceRow
 from app.telemetry.trace import Trace
 
+
+def _catalyst(sessionmaker):
+    from app.db.catalyst import CatalystStore
+
+    return sessionmaker if isinstance(sessionmaker, CatalystStore) else None
+
 WINDOWS = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7),
            "30d": timedelta(days=30)}
 
 
 async def save_trace(sessionmaker, trace: Trace, api_key_id: int | None) -> None:
+    if storage := _catalyst(sessionmaker):
+        await storage.save_trace(trace, api_key_id)
+        return
     d = trace.to_dict()
     async with sessionmaker() as s:
         s.add(TraceRow(
@@ -59,6 +68,8 @@ def _owned(scope: set[int] | None):
 async def list_traces(sessionmaker, limit: int = 50, offset: int = 0, scope: set[int] | None = None,
                       tier: str | None = None, terminated: str | None = None, risk: str | None = None,
                       q: str | None = None) -> tuple[list[dict], int]:
+    if storage := _catalyst(sessionmaker):
+        return await storage.list_traces(limit, offset, scope, tier, terminated, risk, q)
     conds = _owned(scope)
     if tier:
         conds.append(TraceRow.final_tier == tier)
@@ -76,6 +87,8 @@ async def list_traces(sessionmaker, limit: int = 50, offset: int = 0, scope: set
 
 
 async def get_trace(sessionmaker, trace_id: str, scope: set[int] | None = None) -> dict | None:
+    if storage := _catalyst(sessionmaker):
+        return await storage.get_trace(trace_id, scope)
     async with sessionmaker() as s:
         row = await s.get(TraceRow, trace_id)
         if row is None or (scope is not None and row.api_key_id not in scope):
@@ -88,6 +101,8 @@ async def get_trace(sessionmaker, trace_id: str, scope: set[int] | None = None) 
 async def set_feedback(sessionmaker, trace_id: str, rating: int | None, correct: bool | None,
                        scope: set[int] | None) -> bool:
     """Only the owner of a request may rate it (returns False otherwise, like a missing trace)."""
+    if storage := _catalyst(sessionmaker):
+        return await storage.set_feedback(trace_id, rating, correct, scope)
     async with sessionmaker() as s:
         row = await s.get(TraceRow, trace_id)
         if row is None or (scope is not None and row.api_key_id not in scope):
@@ -98,6 +113,8 @@ async def set_feedback(sessionmaker, trace_id: str, rating: int | None, correct:
 
 
 async def summary(sessionmaker, window: str = "24h", scope: set[int] | None = None) -> dict:
+    if storage := _catalyst(sessionmaker):
+        return await storage.summary(window, scope)
     since = datetime.now(UTC) - WINDOWS.get(window, WINDOWS["24h"])
     conds = [TraceRow.created_at >= since, *_owned(scope)]
     async with sessionmaker() as s:
@@ -145,6 +162,8 @@ BUCKETS = {"1h": (12, timedelta(minutes=5)), "24h": (24, timedelta(hours=1)), "7
 
 async def timeseries(sessionmaker, window: str = "24h", scope: set[int] | None = None) -> dict:
     """Requests, cost and latency per time bucket, for the console's charts."""
+    if storage := _catalyst(sessionmaker):
+        return await storage.timeseries(window, scope)
     window = window if window in BUCKETS else "24h"
     n, width = BUCKETS[window]
     end = datetime.now(UTC)
@@ -181,6 +200,9 @@ def _pct(values: list[int], p: int) -> int | None:
 
 async def upsert_experience(sessionmaker, profile: str, embedder: str, key: str, vector: bytes,
                             outcomes: dict[str, float], source: str) -> None:
+    if storage := _catalyst(sessionmaker):
+        await storage.upsert_experience(profile, embedder, key, vector, outcomes, source)
+        return
     async with sessionmaker() as s:
         row = (await s.execute(select(ExperienceRow).where(
             ExperienceRow.profile == profile, ExperienceRow.embedder == embedder,
@@ -195,6 +217,8 @@ async def upsert_experience(sessionmaker, profile: str, embedder: str, key: str,
 
 
 async def load_experience(sessionmaker, profile: str, embedder: str, limit: int = 20_000) -> list[ExperienceRow]:
+    if storage := _catalyst(sessionmaker):
+        return await storage.load_experience(profile, embedder, limit)
     async with sessionmaker() as s:
         return list((await s.execute(select(ExperienceRow).where(
             ExperienceRow.profile == profile, ExperienceRow.embedder == embedder)
@@ -202,6 +226,8 @@ async def load_experience(sessionmaker, profile: str, embedder: str, limit: int 
 
 
 async def get_setting(sessionmaker, key: str, default):
+    if storage := _catalyst(sessionmaker):
+        return await storage.get_setting(key, default)
     from app.db.models import AppSetting
 
     async with sessionmaker() as s:
@@ -210,6 +236,9 @@ async def get_setting(sessionmaker, key: str, default):
 
 
 async def set_setting(sessionmaker, key: str, value) -> None:
+    if storage := _catalyst(sessionmaker):
+        await storage.set_setting(key, value)
+        return
     from app.db.models import AppSetting
 
     async with sessionmaker() as s:
@@ -222,6 +251,8 @@ async def set_setting(sessionmaker, key: str, value) -> None:
 
 
 async def key_ids_of(sessionmaker, user_id: int) -> set[int]:
+    if storage := _catalyst(sessionmaker):
+        return await storage.key_ids_of(user_id)
     from app.db.models import ApiKey
 
     async with sessionmaker() as s:
