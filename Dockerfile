@@ -4,7 +4,7 @@
 #   docker run -p 7860:7860 --env-file .env neuroroute     →  http://localhost:7860
 
 # Stage 1: build the web app (static files only; Node is not in the final image).
-FROM node:24-slim AS site
+FROM node:25-slim AS site
 WORKDIR /site
 COPY website/package.json website/package-lock.json ./
 RUN npm ci --no-audit --no-fund
