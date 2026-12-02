@@ -46,7 +46,7 @@ class KeyRequest(BaseModel):
 
 async def signup_open(services) -> bool:
     """The admin's switch in the console wins over the NR_ALLOW_SIGNUP default."""
-    return bool(await get_setting(services.sessionmaker, "signup_open", services.settings.nr_allow_signup))
+    return bool(await get_setting(services.sessionmaker, "signup_open", services.settings.signup_open_by_default))
 
 
 def _user_dict(u: User) -> dict:
