@@ -1,12 +1,24 @@
+# Keep the build context small, secret-free, and runnable on Catalyst.
 .git
+.github
 .vercel
 **/.vercel
+**/.DS_Store
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
 .venv
 **/.venv
 **/node_modules
 **/dist
-**/__pycache__
-**/*.pyc
 **/.env*
 **/*.db
 **/*.db-journal
+.env
+backend/.env
+bench/cache
+bench/results/*.log
+bench/datasets/raw_rows.json
+docs
+backend/tests
