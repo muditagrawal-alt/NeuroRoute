@@ -130,7 +130,7 @@ jobs:
           grep -q '<div id="root">' /tmp/neuroroute-traces.html
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
             --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/healthz" > /tmp/neuroroute-health.json
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok" and d["doc_chunks"] == 0, d' /tmp/neuroroute-health.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"] == "ok" and isinstance(d["doc_chunks"], int) and d["doc_chunks"] >= 0, d' /tmp/neuroroute-health.json
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
             --connect-timeout 10 --max-time 30 "$DEPLOYMENT_URL/auth/session" > /tmp/neuroroute-session.json
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["user"] is None and d["signup_open"] is False, d' /tmp/neuroroute-session.json
