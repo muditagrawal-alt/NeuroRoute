@@ -39,6 +39,12 @@ async def test_production_refuses_default_dev_key_and_admin_token(settings):
         assert (await c.get("/healthz")).status_code == 200  # health checks stay open
 
 
+async def test_production_refuses_custom_dev_key(settings):
+    prod = settings.model_copy(update={"nr_env": "production", "dev_api_key": "custom-dev-key"})
+    async with make_client(prod, key="custom-dev-key") as c:
+        assert (await c.post("/v1/chat/completions", json=body())).status_code == 401
+
+
 async def test_production_with_real_admin_token_can_issue_keys(settings):
     prod = settings.model_copy(update={"nr_env": "production", "admin_token": "s3cret-admin"})
     async with make_client(prod) as c:
