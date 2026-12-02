@@ -18,7 +18,8 @@ FROM python:3.12-slim-bookworm
 # NR_MODELS_FILE=models.hybrid.yaml and OLLAMA_BASE_URL to an Ollama server the container can reach.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
     PORT=7860 NR_MODELS_FILE=models.yaml NR_EMBEDDER=fastembed NR_ENV=production \
-    HF_HOME=/app/.cache/huggingface FASTEMBED_CACHE_PATH=/app/.cache/fastembed
+    HF_HOME=/app/.cache/huggingface FASTEMBED_CACHE_PATH=/app/.cache/fastembed \
+    FORWARDED_ALLOW_IPS=127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /usr/local/bin/uv
 
 WORKDIR /app/backend
@@ -42,5 +43,6 @@ EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"7860\")}/healthz', timeout=4)"
 # One worker: routing state (quotas, circuit breakers, memory, cache, live events) lives in-process.
-# --proxy-headers so per-IP demo limits see the real client address behind the host's proxy.
-CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# Trust forwarded headers only from local/private proxy networks by default. Set FORWARDED_ALLOW_IPS to exact
+# proxy addresses/CIDRs when your proxy runs elsewhere; never use "*" on a publicly reachable container.
+CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS}\""]
