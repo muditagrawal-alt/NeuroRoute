@@ -1,20 +1,12 @@
-# Keep the build context small and secret-free
 .git
-.github
-**/.DS_Store
+.vercel
+**/.vercel
+.venv
+**/.venv
+**/node_modules
+**/dist
 **/__pycache__
 **/*.pyc
-**/.pytest_cache
-**/.ruff_cache
-**/.venv
+**/.env*
 **/*.db
 **/*.db-journal
-.env
-backend/.env
-bench/cache
-bench/results/*.log
-bench/datasets/raw_rows.json
-docs
-backend/tests
-**/node_modules
-website/dist
