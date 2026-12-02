@@ -78,6 +78,23 @@ async def test_production_requires_an_explicit_or_existing_admin(settings):
             pass
 
 
+async def test_bundled_knowledge_docs_are_dev_only_and_custom_docs_still_load(settings, tmp_path):
+    async with make_client(settings) as c:
+        assert c.app.state.services.retriever.sources()
+
+    owner = {"nr_env": "production", "nr_admin_email": "owner@example.com",
+             "nr_admin_password": "owner-password-123"}
+    async with make_client(settings.model_copy(update=owner)) as c:
+        assert c.app.state.services.retriever.sources() == []
+
+    docs_dir = tmp_path / "tenant-docs"
+    docs_dir.mkdir()
+    (docs_dir / "policy.md").write_text("# Tenant policy\nKeep customer data private.")
+    async with make_client(settings.model_copy(update={**owner, "docs_dir": docs_dir})) as c:
+        sources = c.app.state.services.retriever.sources()
+        assert [source["source"] for source in sources] == ["policy.md"]
+
+
 async def test_public_demo_key_is_rate_limited_and_restricted(settings):
     demo = settings.model_copy(update={"public_demo_key": "nr_demo_public", "demo_rpm_per_ip": 2,
                                        "demo_max_tokens": 64})
