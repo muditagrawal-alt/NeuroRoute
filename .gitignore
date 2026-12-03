@@ -20,3 +20,4 @@ website/tsconfig.tsbuildinfo
 .env
 .env.*
 !.env.example
+docs/NeuroRoute-Pitch-Deck.pptx
