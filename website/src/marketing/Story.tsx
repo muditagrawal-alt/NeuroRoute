@@ -143,7 +143,7 @@ export default function Story() {
               </ol>
             </div>
             <div className="col-span-7 flex items-center">
-              <div data-tour="site-how" className="relative min-h-[380px] w-full rounded-lg border border-line-strong bg-surface p-8">
+              <div className="relative min-h-[380px] w-full rounded-lg border border-line-strong bg-surface p-8">
                 <div aria-hidden className="pointer-events-none absolute -right-3 -top-[5.5rem] h-[7rem] overflow-hidden text-[7rem] font-semibold leading-none tracking-[-0.06em] text-line-strong">
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.span key={active} className="block tabular" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.45, ease: [0.65, 0, 0.35, 1] }}>
@@ -163,7 +163,7 @@ export default function Story() {
       </div>
       {/* Mobile: the same six stages as a plain list */}
       <Container className="py-20 lg:hidden">
-        <h2 data-tour="site-how" className="text-3xl font-semibold tracking-[-0.03em]">Follow one request through.</h2>
+        <h2 className="text-3xl font-semibold tracking-[-0.03em]">Follow one request through.</h2>
         <div className="mt-8 grid gap-8">
           {STEPS.map((s, i) => (
             <div key={s.name} className="border-t border-line pt-6">

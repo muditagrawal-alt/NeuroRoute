@@ -93,7 +93,7 @@ export default function TryLive() {
         <Reveal className="lg:col-span-4">
           <h2 id="try-title" className="text-4xl font-semibold tracking-[-0.03em] md:text-5xl">Try it now. No account.</h2>
           <p className="mt-5 max-w-[38ch] text-lg leading-relaxed text-muted">This sends a real request through this gateway and shows what the router decided.</p>
-          <div data-tour="site-byok" className="mt-6 flex flex-wrap items-center gap-2.5">
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
             {hasKeys ? (
               <Tag tone="ok"><Key size={12} weight="fill" /> BYOK active</Tag>
             ) : freeCalls ? (
@@ -111,7 +111,7 @@ export default function TryLive() {
           </div>
         </Reveal>
         <Reveal className="lg:col-span-8" delay={0.1}>
-          <form data-tour="site-try" onSubmit={run} className="rounded-xl border border-line-strong bg-surface">
+          <form onSubmit={run} className="rounded-xl border border-line-strong bg-surface">
             <label htmlFor="try-prompt" className="sr-only">Your prompt</label>
             <textarea id="try-prompt" rows={2} maxLength={600} value={prompt} onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(e); }}

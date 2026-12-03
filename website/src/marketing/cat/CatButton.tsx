@@ -25,7 +25,7 @@ export default function CatButton() {
             <AnimatePresence>
               {hint && <motion.button type="button" onClick={show} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="mb-10 rounded-xl rounded-br-sm border border-line-strong bg-surface px-3 py-2 text-sm shadow-[0_10px_30px_rgb(0_0_0/0.16)] max-sm:hidden">Questions? Ask me.</motion.button>}
             </AnimatePresence>
-            <motion.button data-tour="site-cat" type="button" onClick={show} onPointerEnter={load} onFocus={load} aria-label="Ask Hop, the NeuroRoute cat" whileHover={{ y: -4, scale: 1.05 }} whileTap={{ scale: 0.92 }}
+            <motion.button type="button" onClick={show} onPointerEnter={load} onFocus={load} aria-label="Ask Hop, the NeuroRoute cat" whileHover={{ y: -4, scale: 1.05 }} whileTap={{ scale: 0.92 }}
               className="cat-button rounded-xl p-1">
               <Cat size={76} />
             </motion.button>
