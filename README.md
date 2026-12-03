@@ -54,19 +54,46 @@ NeuroRoute dynamically synthesizes and executes an adaptive pathway for every in
 5. **Value-of-Computation (`VoC`) Confidence & Escalation** — Stops immediately when `confidence ≥ threshold` or `(p_next - confidence) - λ · cost ≤ 0`, escalating (`T0 → T1 → T2`, RAG, or repair) only when marginal accuracy justifies cost (`2.0%` escalation rate on `nr-auto`).
 6. **Multi-Tenant Credit Protection & BYOK (`X-BYOK-*`)** — Enforces **5 free hosted API calls** per visitor/account (`FreeCallTracker`) before automatically flashing a Bring Your Own Key dialog (`POST /v1/byok/verify`), storing keys strictly in browser `localStorage` and forwarding `X-BYOK-Groq`, `X-BYOK-Gemini`, or `X-BYOK-Nvidia` headers with zero host-quota impact.
 
-### Technical Implementation & Architecture Stack
+### Technical Implementation & Architecture Flowchart
 
-```text
-Request ──▶ RouteShield & Risk Check ──▶ Online Estimator (P(correct)) ──▶ ExecutionPlan DAG
-                                                                                 │
-   ┌─────────────────────────────────────────────────────────────────────────────┘
-   ▼
-Semantic Cache ──▶ Conditional RAG / Web Search ──▶ Tier Generation (T0..T3 / V / G)
-                                                           │
-   ┌───────────────────────────────────────────────────────┘
-   ▼
-Exact Arithmetic Audit ──▶ Cross-Family Verifier (J) ──▶ VoC Confidence Check ──▶ Escalate or Return + Learn
+```mermaid
+flowchart TD
+    Req["Client Request (/v1/chat/completions or /v1/route/plan)"] --> Quota{"Hosted Free Quota (5 Calls) or BYOK?"}
+    Quota -- "5/5 Used and No X-BYOK-*" --> Flash["HTTP 402 + BYOK Flash Card (Groq / Gemini / NVIDIA)"]
+    Quota -- "Allowed or X-BYOK-*" --> Shield["1. RouteShield Sanitization & Risk Guard (G)"]
+
+    Shield --> Est["2. Complexity Estimator & Online Memory -> P(correct | T0..T3)"]
+    Est --> Plan["3. Dynamic ExecutionPlan DAG Synthesizer"]
+
+    Plan --> Cache{"Verified Semantic Cache Hit?"}
+    Cache -- "Exact / High-Similarity Hit" --> Reply["Return Answer + Trace + X-NeuroRoute Headers"]
+    Cache -- "Cache Miss" --> Tools{"Conditional Retrieval / Tools?"}
+
+    Tools -- "Vector RAG >= threshold" --> RAG["Retrieve Passages (Knowledge Store)"]
+    Tools -- "Freshness Needed" --> Web["Live Web Search (DuckDuckGo)"]
+    Tools -- "No External Context" --> Pool["4. Provider Failover Pool (Groq / Gemini / NVIDIA / Ollama)"]
+
+    RAG --> Pool
+    Web --> Pool
+
+    Pool --> Gen["Generate Tier: T0 Small | T1 Medium | T2 Large | T3 Reasoning | V Vision"]
+    Gen --> Math{"Math Working Present?"}
+    Math -- "Yes" --> AST["Zero-Cost AST Arithmetic Check & Repair"]
+    Math -- "No" --> JudgeGate{"Run Cross-Family Verifier (J)?"}
+    AST --> JudgeGate
+
+    JudgeGate -- "High-Risk or Plan Verifier" --> Judge["5. Cross-Family Verifier J (Gemini)"]
+    JudgeGate -- "Skip Verifier" --> VoC{"6. Value-of-Computation Confidence Check"}
+    Judge --> VoC
+
+    VoC -- "confidence >= threshold" --> Learn["Persist Trace & Update Online Memory"]
+    VoC -- "Escalate: (p_next - conf) - lambda * cost > 0" --> Up["Escalate Tier / Inject RAG / Repair"]
+    Up --> Pool
+    VoC -- "Not Worth Escalating" --> Learn
+    Learn --> Reply
 ```
+
+### Technology Stack & Frameworks Used
 
 | Layer | Technologies & Frameworks Used |
 | :--- | :--- |
@@ -95,8 +122,17 @@ Exact Arithmetic Audit ──▶ Cross-Family Verifier (J) ──▶ VoC Confide
 
 ### Full Hackathon Pitch Demo (Screen-Recorded + Bottom-Center Movie Subtitles + Music)
 
-> **[▶ Watch `docs/media/neuroroute-demo.mp4` (79.5 s · 7.7 MB · H.264 + AAC + Burned-in Subtitles)](docs/media/neuroroute-demo.mp4)**  
-> *(Direct GitHub raw download/stream: [`neuroroute-demo.mp4`](https://raw.githubusercontent.com/muditagrawal-alt/NeuroRoute/main/docs/media/neuroroute-demo.mp4))*
+<p align="center">
+  <a href="docs/media/neuroroute-demo.mp4">
+    <img src="docs/media/demo-preview.gif" alt="NeuroRoute Full Screen-Recorded Demo Walkthrough with Subtitles" width="100%" />
+  </a>
+</p>
+
+<video src="docs/media/neuroroute-demo.mp4" controls preload="metadata" width="100%" poster="docs/media/hero.png">
+  Your Markdown viewer does not render inline HTML5 video — click the animated preview above or download <a href="docs/media/neuroroute-demo.mp4">docs/media/neuroroute-demo.mp4</a> to watch the full 79.5s 720p pitch with stock background music and burned-in subtitles.
+</video>
+
+> **Full Video (`79.5 s` · `1280×720` · `24 fps` H.264 + AAC Stock Music + Burned-in Subtitles):** [`docs/media/neuroroute-demo.mp4`](docs/media/neuroroute-demo.mp4) · [Direct Raw Download](https://raw.githubusercontent.com/muditagrawal-alt/NeuroRoute/main/docs/media/neuroroute-demo.mp4) *(Note: on GitHub, the full animated walkthrough plays above automatically; click to open or download the MP4 with audio.)*
 
 The screen recording walks end-to-end across the live deployed production system at `https://neuroroute-navy.vercel.app`:
 - **00:00 – 00:19** · Problem framing on Hero live demo + 6-stage `Shield → Estimate → Plan → Check → Decide → Learn` pipeline

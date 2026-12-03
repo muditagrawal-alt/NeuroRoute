@@ -40,28 +40,27 @@ This creates a simultaneous **efficiency**, **reliability**, and **operational r
 
 NeuroRoute replaces fixed single-model inference with a **6-stage adaptive inference planner and execution engine**:
 
-```text
-Input
-  │
-  ▼
-[1. RouteShield & Risk Guard] ──▶ Strip tier-forcing prompt attacks; flag safety/high-risk inputs
-  │
-  ▼
-[2. Complexity & Online Memory Estimator] ──▶ Predict P(correct | prompt, tier) for T0..T3
-  │
-  ▼
-[3. Dynamic Computational DAG Synthesis] ──▶ Select tier (T0..T3 or V), RAG, Web Search, Arith Check, Verifier J, Guard G
-  │
-  ▼
-[4. Failover Execution & Caching] ──▶ Run verified semantic cache & cross-provider model/tool nodes with live SSE events
-  │
-  ▼
-[5. Confidence & Exact Verification] ──▶ Run zero-cost AST arithmetic audit + cross-family Gemini verifier J
-  │
-  ▼
-[6. Value-of-Computation (VoC) Decide & Learn]
-  ├── confidence ≥ threshold OR (p_next - confidence) - λ·cost ≤ 0  ──▶ Stop & record trace
-  └── expected gain beats cost                                        ──▶ Escalate (tier / RAG / repair) & learn from feedback
+```mermaid
+flowchart TD
+    In["Client Input (/v1/chat/completions or /v1/route/plan)"] --> Quota{"5 Hosted Calls Left or X-BYOK-*?"}
+    Quota -- "5/5 Used, No BYOK" --> BYOK["HTTP 402 + BYOK Flash Card"]
+    Quota -- "Authorized" --> Shield["1. RouteShield Sanitization & Risk Guard (G)"]
+    Shield --> Est["2. Complexity & Online Memory Estimator -> P(correct | T0..T3)"]
+    Est --> DAG["3. Dynamic ExecutionPlan DAG"]
+    DAG --> Cache{"Verified Semantic Cache Hit?"}
+    Cache -- "Hit" --> Out["Return Answer + Trace"]
+    Cache -- "Miss" --> Tools{"RAG or Web Search Needed?"}
+    Tools -- "RAG >= threshold" --> RAG["Retrieve Passages"]
+    Tools -- "Freshness" --> Web["Live Web Search"]
+    Tools -- "Direct" --> Exec["4. Execute Tier via Failover Pool (T0..T3 / V)"]
+    RAG --> Exec
+    Web --> Exec
+    Exec --> Check["5. AST Arithmetic Check + Cross-Family Verifier J"]
+    Check --> VoC{"6. VoC Confidence Check: conf >= threshold?"}
+    VoC -- "Yes or Not Worth Cost" --> Mem["Record Trace & Update Memory"]
+    VoC -- "Escalate: (p_next - conf) - lambda * cost > 0" --> Esc["Upgrade Tier / Add RAG / Repair"]
+    Esc --> Exec
+    Mem --> Out
 ```
 
 Instead of only selecting a model, NeuroRoute dynamically decides **which model runs**, **whether internal RAG or live Web Search is needed**, **whether vision processing (`V`) is required**, **whether free deterministic arithmetic audit applies**, **whether a cross-family verifier (`J`) or safety guard (`G`) should execute**, **how much latency/cost budget remains**, and **when to stop reasoning**.
@@ -104,7 +103,11 @@ Instead of only selecting a model, NeuroRoute dynamically decides **which model 
 ## 7. Working Demonstration
 
 - **Live Deployed App**: Visit https://neuroroute-navy.vercel.app to test the *Try it now* RAG/math sandbox without signup, or create an account to walk through the guided tour inside `/app`.
-- **Screen-Recorded Pitch Video**: Watch [`docs/media/neuroroute-demo.mp4`](media/neuroroute-demo.mp4) (`79.5s`, `1280x720` H.264 + background audio + bottom-center cinema subtitles) walking live through all workflows.
+- **Screen-Recorded Pitch Video**:
+  - Full-length inline preview across all 7 subtitled scenes:
+    [![NeuroRoute Full Screen-Recorded Pitch Demo](media/demo-preview.gif)](media/neuroroute-demo.mp4)
+  - Full `79.5s` `1280×720` H.264 MP4 with AAC stock music & burned-in subtitles: [`docs/media/neuroroute-demo.mp4`](media/neuroroute-demo.mp4)
+  <video src="media/neuroroute-demo.mp4" controls preload="metadata" width="100%" poster="media/hero.png"></video>
 - **GIFs & Screenshots**:
   - Live DAG & arithmetic check: [`docs/media/playground-demo.gif`](media/playground-demo.gif)
   - 5-call limit → BYOK instant unlock: [`docs/media/byok-flash-demo.gif`](media/byok-flash-demo.gif)
