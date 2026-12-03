@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
 import "./index.css";
 import { AuthProvider } from "./lib/auth";
+import { ByokProvider } from "./lib/byok";
 import { ThemeProvider } from "./lib/theme";
 import MarketingLayout from "./marketing/Layout";
 import Home from "./marketing/Home";
@@ -42,7 +43,8 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <ByokProvider>
+          <BrowserRouter>
           <Suspense fallback={<div className="min-h-[100dvh]" />}>
             <Routes>
               <Route element={<MarketingLayout />}>
@@ -71,6 +73,7 @@ createRoot(document.getElementById("root")!).render(
             </Routes>
           </Suspense>
         </BrowserRouter>
+        </ByokProvider>
       </AuthProvider>
     </ThemeProvider>
   </StrictMode>,

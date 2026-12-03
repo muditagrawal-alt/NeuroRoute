@@ -107,6 +107,7 @@ The health response reports configured providers, active tiers, embedder, and in
 
 - Traces include a PII-masked prompt preview, routing decisions, model/provider names, timings, token counts, and estimated cost. Set retention and access policies appropriate to your users.
 - SQLite, provider quotas, circuit breakers, rate limits, the answer cache, and event queues are process-local. Redis shares only live events and invalidates per-key memory snapshots; it does not coordinate provider quotas or rate limits.
+- In production (`NR_ENV=production`), non-admin accounts and demo visitors are capped at 5 hosted API calls (`NR_FREE_CALLS_LIMIT=5`, persisted per user in SQLite/Postgres and tracked per IP for public demo requests) before prompting for BYOK (`X-BYOK-Groq`, `X-BYOK-Gemini`, `X-BYOK-Nvidia`), which bypasses host credits and host circuit breakers completely.
 - A single worker is intentional because several routing components are process-local. Before adding replicas, move state that must be consistent across workers to shared services.
 - Back up Postgres and the configured knowledge directory. The image filesystem is not a durable data store.
 - Free-tier provider quotas and hosting plans change. Verify current limits with each provider and host before relying on them.

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from app.cache.semantic_cache import AnswerCache
 from app.core.config import DEFAULT_ADMIN_TOKEN, Settings
-from app.core.ratelimit import DemoLimiter, KeyedLimiter
+from app.core.ratelimit import DemoLimiter, FreeCallTracker, KeyedLimiter
 from app.db.session import make_engine, make_sessionmaker
 from app.execution.confidence import ConfidenceModel
 from app.execution.orchestrator import Orchestrator
@@ -40,6 +40,7 @@ class Services:
     demo_limiter: DemoLimiter | None = None
     user_limiter: KeyedLimiter | None = None  # per-account request limits
     auth_limiter: KeyedLimiter | None = None  # sign-in / sign-up attempts per IP
+    free_calls: FreeCallTracker | None = None  # 5-call hosted cap before BYOK
 
     @property
     def persistence(self):
@@ -82,7 +83,8 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     else:
         engine = make_engine(settings.database_url)
         sessionmaker = make_sessionmaker(engine)
-    demo = DemoLimiter(settings.demo_rpm_per_ip, settings.demo_daily_cap) if settings.public_demo_key else None
+    demo = (DemoLimiter(settings.demo_rpm_per_ip, settings.demo_daily_cap, free_per_ip=settings.free_calls_limit)
+            if settings.public_demo_key else None)
     if settings.production:
         if settings.dev_api_key:
             log.info("production: development API key authentication is disabled")
@@ -91,7 +93,8 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
                     engine, sessionmaker, storage, memory, cache, demo,
                     KeyedLimiter(settings.user_rpm, settings.user_daily_cap),
-                    KeyedLimiter(10, window_s=300))
+                    KeyedLimiter(10, window_s=300),
+                    FreeCallTracker(settings.free_calls_limit))
 
 
 async def attach_memory_persistence(services: Services) -> int:

@@ -295,3 +295,30 @@ ApiKeyDep = Depends(require_api_key)
 UserDep = Depends(require_user)
 AdminUserDep = Depends(require_admin_user)
 AdminDep = Depends(require_admin)
+
+BYOK_HEADERS: dict[str, str] = {
+    "groq": "x-byok-groq",
+    "gemini": "x-byok-gemini",
+    "nvidia": "x-byok-nvidia",
+}
+
+
+def extract_byok_keys(request: Request) -> dict[str, str]:
+    """Read optional user-supplied provider API keys from request headers (never persisted)."""
+    keys: dict[str, str] = {}
+    for provider, header in BYOK_HEADERS.items():
+        val = (request.headers.get(header) or "").strip()
+        if val:
+            keys[provider] = val
+    return keys
+
+
+def client_ip(request: Request) -> str:
+    """Resolve visitor IP behind Vercel proxy -> Caddy -> Uvicorn."""
+    for header in ("x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip"):
+        raw = (request.headers.get(header) or "").strip()
+        if raw:
+            first = raw.split(",")[0].strip()
+            if first:
+                return first
+    return request.client.host if request.client else "unknown"

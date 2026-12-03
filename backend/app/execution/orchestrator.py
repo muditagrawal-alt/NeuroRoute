@@ -82,12 +82,13 @@ class Orchestrator:
 
     # ---- helpers -------------------------------------------------------------------------
 
-    def _available_tiers(self) -> set[str]:
-        return {t for t in self.registry.tiers if self.registry.has_tier(t)}
+    def _available_tiers(self, reg: Registry | None = None) -> set[str]:
+        r = reg or self.registry
+        return {t for t in r.tiers if r.has_tier(t)}
 
-    def _resolve_tier(self, tier: str) -> str:
+    def _resolve_tier(self, tier: str, reg: Registry | None = None) -> str:
         """Nearest configured tier: same, else next one up, else next one down."""
-        available = self._available_tiers()
+        available = self._available_tiers(reg)
         if tier in available:
             return tier
         if tier == "V":
@@ -100,10 +101,11 @@ class Orchestrator:
 
     async def _llm(self, trace: Trace, kind: str, tier: str, messages: list[Message], attempt: int,
                    *, required_modalities: set[str] | None = None,
-                   exclude_family: str | None = None, **params) -> LLMResult:
+                   exclude_family: str | None = None, provider_keys: dict[str, str] | None = None,
+                   **params) -> LLMResult:
         try:
             res = await self.pool.complete(tier, messages, required_modalities=required_modalities,
-                                           exclude_family=exclude_family, **params)
+                                           exclude_family=exclude_family, provider_keys=provider_keys, **params)
         except AllProvidersFailed as e:
             trace.add(Step(kind=kind, tier=tier, status="error", attempt=attempt,
                            detail={"attempts": e.attempts}))
@@ -120,10 +122,12 @@ class Orchestrator:
 
     async def _llm_stream(self, trace: Trace, tier: str, messages: list[Message], attempt: int,
                           on_chunk: Callable[[str], Awaitable[None]], *,
-                          required_modalities: set[str] | None = None, **params) -> LLMResult:
+                          required_modalities: set[str] | None = None,
+                          provider_keys: dict[str, str] | None = None, **params) -> LLMResult:
         try:
             res = await self.pool.stream_complete(tier, messages, on_chunk,
-                                                  required_modalities=required_modalities, **params)
+                                                  required_modalities=required_modalities,
+                                                  provider_keys=provider_keys, **params)
         except AllProvidersFailed as e:
             trace.add(Step(kind="generate", tier=tier, status="error", attempt=attempt,
                            detail={"attempts": e.attempts, "stream": True}))
@@ -194,7 +198,9 @@ class Orchestrator:
             "doesn't cover, ignore it and answer normally.\n\n"
             + "\n\n".join(sections)))
 
-    def _plan(self, f, est, risk, preset: str, opts: RouteOptions, passthrough: dict):
+    def _plan(self, f, est, risk, preset: str, opts: RouteOptions, passthrough: dict,
+              reg: Registry | None = None):
+        r = reg or self.registry
         plan = build_plan(
             f, est, risk, preset, opts, rag_threshold=self.embedder.relevance_threshold,
             web_enabled=self.settings.nr_enable_web_search,
@@ -202,15 +208,15 @@ class Orchestrator:
             default_max_escalations=self.settings.nr_max_escalations,
             max_llm_calls=self.settings.nr_max_llm_calls,
             tool_use=bool(passthrough.get("tools")), structured=bool(passthrough.get("response_format")),
-            guard_enabled=self.settings.nr_use_guard_model and self.registry.has_tier("G"),
-            logprob_tiers={t for t in self.registry.tiers
-                           if (c := self.registry.candidates(t)) and self.registry.providers[c[0].provider].logprobs},
+            guard_enabled=self.settings.nr_use_guard_model and r.has_tier("G"),
+            logprob_tiers={t for t in r.tiers
+                           if (c := r.candidates(t)) and r.providers[c[0].provider].logprobs},
         )
-        if plan.tier == "V" and self._modalities(f) and not self.registry.has_tier("V", self._modalities(f)):
+        if plan.tier == "V" and self._modalities(f) and not r.has_tier("V", self._modalities(f)):
             raise AllProvidersFailed("V", [{"error": f"no provider supports required modalities: "
                                                f"{sorted(self._modalities(f))}"}])
         if plan.tier != "V":
-            resolved = self._resolve_tier(plan.tier)
+            resolved = self._resolve_tier(plan.tier, r)
             if resolved != plan.tier:
                 plan.rationale.append(f"tier {plan.tier} not configured → using {resolved}")
                 plan.tier = resolved
@@ -222,11 +228,12 @@ class Orchestrator:
 
     async def preview(self, messages: list[Message], model: str = "neuroroute/auto",
                       opts: RouteOptions | None = None, passthrough: dict | None = None,
-                      owner: int | None = None) -> dict:
+                      owner: int | None = None, provider_keys: dict[str, str] | None = None) -> dict:
         """Dry run: what the router would do with this request, without calling a model. Nothing is
         cached, recorded or billed. The guard model is a model call, so only the pattern-based risk
         screen runs here."""
         opts, passthrough = opts or RouteOptions(), passthrough or {}
+        reg = self.registry.with_keys(provider_keys) if provider_keys else self.registry
         preset = preset_for(model)
         original = routing_context(messages)
         guard_result = shield(original)
@@ -236,8 +243,8 @@ class Orchestrator:
         est = estimator.predict(f)
         if guard_result.triggered:
             risk.reasons.append("routing instructions in prompt ignored (" + ", ".join(guard_result.flags) + ")")
-        plan = self._plan(f, est, risk, preset, opts, passthrough)
-        candidates = self.registry.candidates(plan.tier, self._modalities(f) or None)
+        plan = self._plan(f, est, risk, preset, opts, passthrough, reg)
+        candidates = reg.candidates(plan.tier, self._modalities(f) or None)
         return {"preset": preset, "plan": plan.model_dump(), "nodes": [n.model_dump() for n in plan.nodes()],
                 "complexity": est.complexity, "estimator": est.source, "p_correct": est.p_correct,
                 "risk": risk.level, "risk_reasons": risk.reasons, "blocked": risk.blocked,
@@ -250,10 +257,12 @@ class Orchestrator:
                   opts: RouteOptions | None = None, temperature: float | None = None,
                   max_tokens: int | None = None, passthrough: dict | None = None,
                   owner: int | None = None, stream_callback: Callable[[str], Awaitable[None]] | None = None,
-                  on_trace: Callable[[Trace], None] | None = None) -> RunResult:
+                  on_trace: Callable[[Trace], None] | None = None,
+                  provider_keys: dict[str, str] | None = None) -> RunResult:
         """`passthrough`: OpenAI generation parameters forwarded to the answering model (tools,
         tool_choice, response_format, stop, top_p, seed)."""
         opts = opts or RouteOptions()
+        reg = self.registry.with_keys(provider_keys) if provider_keys else self.registry
         start = time.perf_counter()
         preset = preset_for(model)
         trace = Trace(preset=preset, client_ref=opts.client_ref, owner=owner)
@@ -268,6 +277,8 @@ class Orchestrator:
         f = await asyncio.to_thread(feat_mod.extract, messages, self.embedder, self.retriever, guard_result.text)
         trace.prompt_preview = mask_pii(last_user_text(messages))[:200]  # mask first: no half-cut PII
         trace.features = f.summary()
+        if provider_keys:
+            trace.features["byok"] = sorted(provider_keys)
         trace.shield_flags = guard_result.flags
         if guard_result.triggered:
             trace.features["shield_removed"] = guard_result.removed[:5]
@@ -275,7 +286,8 @@ class Orchestrator:
         # Risk is screened on the original prompt (cheap regex) before anything else, including the cache.
         risk = assess(original) if self.enforce_policy else RiskAssessment()
         use_cache = (self.cache is not None and self.settings.nr_cache_enabled and opts.cache
-                     and not opts.force_tier and not f.has_image and risk.level == "low" and not passthrough)
+                     and not opts.force_tier and not f.has_image and risk.level == "low"
+                     and not passthrough and not provider_keys)
         if use_cache:
             hit = self.cache.lookup(messages, guard_result.text, f.embedding, preset)
             if hit is not None:
@@ -289,10 +301,10 @@ class Orchestrator:
         if guard_result.triggered:
             risk.reasons.append("routing instructions in prompt ignored (" + ", ".join(guard_result.flags) + ")")
 
-        await self._guard(original, risk, trace, opts.max_cost_usd)
+        await self._guard(original, risk, trace, opts.max_cost_usd, reg=reg, provider_keys=provider_keys)
         trace.risk_level, trace.risk_reasons = risk.level, risk.reasons
 
-        plan = self._plan(f, est, risk, preset, opts, passthrough)
+        plan = self._plan(f, est, risk, preset, opts, passthrough, reg)
         trace.plan = plan.model_dump()
         trace.plan_nodes = [n.model_dump() for n in plan.nodes()]
         trace.initial_tier = trace.final_tier = plan.tier
@@ -307,7 +319,7 @@ class Orchestrator:
 
         answer, tier, verdicts, finish_reason, tool_calls = await self._execute(
             messages, f, est.p_correct, plan, trace, start, temperature, max_tokens, passthrough,
-            stream_callback)
+            stream_callback, reg=reg, provider_keys=provider_keys)
         trace.final_tier = tier
         result = self._finish(trace, answer, f, start)
         result.finish_reason, result.tool_calls = finish_reason or "stop", tool_calls
@@ -332,9 +344,11 @@ class Orchestrator:
         trace.add(Step(kind="cache", latency_ms=_ms(start), detail=trace.cache))
         return self._finish(trace, hit.entry.answer, f, start)
 
-    async def _guard(self, text: str, risk, trace: Trace, max_cost_usd: float | None = None) -> None:
+    async def _guard(self, text: str, risk, trace: Trace, max_cost_usd: float | None = None, *,
+                     reg: Registry | None = None, provider_keys: dict[str, str] | None = None) -> None:
         """Second-stage safety check with a guard model, only for already-flagged prompts."""
-        if risk.level in ("low", "blocked") or not self.settings.nr_use_guard_model or not self.registry.has_tier("G"):
+        r = reg or self.registry
+        if risk.level in ("low", "blocked") or not self.settings.nr_use_guard_model or not r.has_tier("G"):
             return
         guard_cost = self.pricing.cost("G", estimate_tokens(text), 64)
         if max_cost_usd is not None and trace.shadow_cost_usd + guard_cost > max_cost_usd:
@@ -343,7 +357,8 @@ class Orchestrator:
             return
         try:
             # 64 tokens: room for the JSON verdict and category list of Nemotron Safety Guard.
-            res = await self._llm(trace, "guard", "G", [{"role": "user", "content": text}], 0, max_tokens=64)
+            res = await self._llm(trace, "guard", "G", [{"role": "user", "content": text}], 0,
+                                  provider_keys=provider_keys, max_tokens=64)
         except AllProvidersFailed:
             return
         safe, category = parse_guard_output(res.text)
@@ -378,7 +393,9 @@ class Orchestrator:
 
     async def _execute(self, messages, f, p_correct, plan: ExecutionPlan, trace: Trace, start: float,
                        temperature, max_tokens, passthrough: dict | None = None,
-                       stream_callback: Callable[[str], Awaitable[None]] | None = None
+                       stream_callback: Callable[[str], Awaitable[None]] | None = None,
+                       *, reg: Registry | None = None,
+                       provider_keys: dict[str, str] | None = None
                        ) -> tuple[str, str, dict[str, float], str | None, list[dict] | None]:
         question = f.text  # includes the previous user turn for short follow-ups
         tier, context = plan.tier, list(plan.context)
@@ -390,7 +407,8 @@ class Orchestrator:
         repair_msgs: list[Message] | None = None
         repaired = False
         stream_chunks_sent = False
-        available = self._available_tiers()
+        active_reg = reg or self.registry
+        available = self._available_tiers(active_reg)
 
         while True:
             pending = [k for k in context if k not in ctx]
@@ -451,6 +469,7 @@ class Orchestrator:
                     samples = await asyncio.gather(*(
                         self._llm(trace, "self_consistency", tier, aug, attempt,
                                   required_modalities=self._modalities(f) or None,
+                                  provider_keys=provider_keys,
                                   **{**gen_params, "temperature": 0.7, "seed": i})
                         for i in range(sample_count)), return_exceptions=True)
                     ok = [s for s in samples if isinstance(s, LLMResult)]
@@ -466,11 +485,13 @@ class Orchestrator:
                         await stream_callback(chunk)
                     result = await self._llm_stream(trace, tier, aug, attempt, emit,
                                                     required_modalities=self._modalities(f) or None,
+                                                    provider_keys=provider_keys,
                                                     **gen_params)
                 else:
                     agree = None
                     result = await self._llm(trace, gen_kind, tier, aug, attempt,
-                                             required_modalities=self._modalities(f) or None, **gen_params)
+                                             required_modalities=self._modalities(f) or None,
+                                             provider_keys=provider_keys, **gen_params)
             except AllProvidersFailed:
                 if stream_chunks_sent:
                     raise
@@ -519,22 +540,28 @@ class Orchestrator:
                         continue
             verdict = None
             if plan.verify:
-                try:
-                    vres = await self._llm(trace, "verify", "J",
-                                           conf_mod.verifier_messages(question, result.text,
-                                                                      "\n\n".join(ctx.values()) or None,
-                                                                      image_parts(messages) if f.has_image else None,
-                                                                      audio_parts(messages) if f.has_audio else None),
-                                           attempt,
-                                           required_modalities=self._modalities(f) or None,
-                                           exclude_family=model_family(result.model),
-                                           temperature=0, max_tokens=300)
-                    verdict = conf_mod.parse_verdict(vres.text)
-                    trace.steps[-1].detail.update(score=verdict.score, issues=verdict.issues, note=verdict.note)
-                    if tier in LADDER and verdict.note != "verifier output not parseable":
-                        verdicts[tier] = verdict.score
-                except AllProvidersFailed:
+                if not active_reg.has_tier("J", self._modalities(f) or None):
                     signals.append("verifier unavailable")
+                else:
+                    try:
+                        imgs = image_parts(messages) if f.has_image else None
+                        auds = audio_parts(messages) if f.has_audio else None
+                        vres = await self._llm(
+                            trace, "verify", "J",
+                            conf_mod.verifier_messages(question, result.text, "\n\n".join(ctx.values()) or None,
+                                                       imgs, auds),
+                            attempt,
+                            required_modalities=self._modalities(f) or None,
+                            exclude_family=model_family(result.model),
+                            provider_keys=provider_keys,
+                            temperature=0, max_tokens=300,
+                        )
+                        verdict = conf_mod.parse_verdict(vres.text)
+                        trace.steps[-1].detail.update(score=verdict.score, issues=verdict.issues, note=verdict.note)
+                        if tier in LADDER and verdict.note != "verifier output not parseable":
+                            verdicts[tier] = verdict.score
+                    except AllProvidersFailed:
+                        signals.append("verifier unavailable")
             value = self._score(trace, plan, attempt, tier, heur=heur, prior=prior, agree=agree, verdict=verdict,
                                 result=result, arith=arith, signals=signals)
             if best is None or value >= best[0]:

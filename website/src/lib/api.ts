@@ -1,20 +1,26 @@
+import { byokHeaders, hasByokKeys, syncFreeHeaders, triggerByokFlash } from "./byok";
+
 // Thin client for the gateway. The console authenticates with the session cookie (same origin).
 export class ApiError extends Error {
   status: number;
   retryAfter?: number;
-  constructor(status: number, message: string, retryAfter?: number) {
+  code?: string;
+  constructor(status: number, message: string, retryAfter?: number, code?: string) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.code = code;
   }
 }
 
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const headers: Record<string, string> = { ...byokHeaders() };
+  if (opts.body) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
     res = await fetch(path, {
       method: opts.method ?? (opts.body ? "POST" : "GET"),
-      headers: opts.body ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       credentials: "same-origin",
       signal: opts.signal,
@@ -23,15 +29,34 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, "Can't reach the gateway. Check that it is running.");
   }
+  const free = syncFreeHeaders(res);
   if (!res.ok) {
     let detail = await res.text();
+    let code: string | undefined;
+    let freeFromBody = free;
     try {
       const parsed = JSON.parse(detail).detail;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if (typeof parsed.code === "string") code = parsed.code;
+        if (typeof parsed.free_calls_limit === "number") {
+          freeFromBody = {
+            limit: parsed.free_calls_limit,
+            used: Number(parsed.free_calls_used ?? parsed.free_calls_limit),
+            remaining: Number(parsed.free_calls_remaining ?? 0),
+          };
+        }
+      }
       detail = typeof parsed === "string" ? parsed
         : Array.isArray(parsed) ? parsed.map((d: { msg?: string }) => d.msg).filter(Boolean).join("; ")
         : parsed?.message ?? JSON.stringify(parsed);
     } catch { /* plain text */ }
-    throw new ApiError(res.status, detail || res.statusText, Number(res.headers.get("retry-after")) || undefined);
+    if (res.status === 402 || code === "byok_required") {
+      triggerByokFlash({ message: detail || "All 5 free hosted calls used — bring your own key (BYOK) to continue.", free: freeFromBody });
+    }
+    throw new ApiError(res.status, detail || res.statusText, Number(res.headers.get("retry-after")) || undefined, code);
+  }
+  if (free && free.remaining === 0 && !hasByokKeys() && path === "/v1/chat/completions") {
+    triggerByokFlash({ free, message: "5/5 free hosted calls used — add your own API key (BYOK) to continue." });
   }
   return res.json() as Promise<T>;
 }

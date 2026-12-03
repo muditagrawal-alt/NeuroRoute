@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     # Per-account request limits (0 = unlimited): they protect the shared free-tier provider quotas.
     user_rpm: int = 30
     user_daily_cap: int = 1000
+    # Hosted API call cap per non-admin account / IP visitor before BYOK is required (None = 5 in production, 0 in dev).
+    nr_free_calls_limit: int | None = None
 
     config_dir: Path = BACKEND_DIR / "config"
     # Built web app (website/ → npm run build): landing pages at "/", console at "/app".
@@ -79,6 +81,12 @@ class Settings(BaseSettings):
     @property
     def production(self) -> bool:
         return self.nr_env.lower() in ("prod", "production")
+
+    @property
+    def free_calls_limit(self) -> int:
+        if self.nr_free_calls_limit is not None:
+            return max(0, self.nr_free_calls_limit)
+        return 5 if self.production else 0
 
     @property
     def catalyst_storage(self) -> bool:

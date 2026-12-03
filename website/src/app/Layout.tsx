@@ -1,14 +1,17 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Books, CaretUpDown, Compass, Flask, Gauge, GearSix, House, Key, ListMagnifyingGlass, MagnifyingGlass, Moon, Plugs, Scales, ShieldCheck, SidebarSimple, SignOut, Sun, TerminalWindow, type Icon } from "@phosphor-icons/react";
+import { Books, CaretUpDown, Compass, Flask, Gauge, GearSix, House, Key, Lightning, ListMagnifyingGlass, MagnifyingGlass, Moon, Plugs, Scales, ShieldCheck, SidebarSimple, SignOut, Sun, TerminalWindow, type Icon } from "@phosphor-icons/react";
 import { Command } from "cmdk";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useState } from "react";
 import { Navigate, NavLink, useLocation, useNavigate, useOutlet } from "react-router";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
+import { ByokFlashDialog } from "../components/ByokCard";
 import ClickSpark from "../components/reactbits/ClickSpark";
 import DotGrid from "../components/reactbits/DotGrid";
-import { Avatar, cx, LogoMark } from "../components/ui";
+import { Avatar, Button, cx, LogoMark, Tag } from "../components/ui";
+import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useByok, type FreeCallStatus } from "../lib/byok";
 import { useTheme } from "../lib/theme";
 import { LiveProvider, useLive } from "./live";
 import Tour, { tourSeen } from "./Tour";
@@ -77,6 +80,7 @@ function Palette({ open, setOpen, onTour }: { open: boolean; setOpen: (v: boolea
 function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void }) {
   const { theme, toggle } = useTheme();
   const { connected } = useLive();
+  const { hasKeys, freeCalls, openFlash } = useByok();
   const { pathname } = useLocation();
   const here = useNav().flatMap((g) => g.items).find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? "Console";
   return (
@@ -90,6 +94,17 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
       </div>
       <div className="flex items-center gap-1.5">
         {!connected && <span className="hidden px-2 text-xs text-muted sm:inline" role="status">Reconnecting to live updates</span>}
+        {hasKeys ? (
+          <button type="button" onClick={() => openFlash()} title="Manage Bring Your Own Key (BYOK) keys" className="press inline-flex items-center rounded-lg p-0.5">
+            <Tag tone="ok"><Key size={12} weight="fill" /> BYOK active</Tag>
+          </button>
+        ) : freeCalls ? (
+          <button type="button" onClick={() => openFlash()} title="Hosted API calls left before BYOK is required" className="press inline-flex items-center rounded-lg p-0.5">
+            <Tag tone={freeCalls.remaining <= 0 ? "danger" : freeCalls.remaining <= 1 ? "warn" : "neutral"}>
+              {freeCalls.remaining}/{freeCalls.limit} free left
+            </Tag>
+          </button>
+        ) : null}
         <button type="button" onClick={onSearch} data-tour="search" className="press hidden h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-2 sm:inline-flex">
           <MagnifyingGlass size={15} /> Search <kbd className="ml-3 font-mono text-[11px]">⌘K</kbd>
         </button>
@@ -180,12 +195,27 @@ function FrozenOutlet() {
 export default function AppLayout() {
   const { user, loading } = useAuth();
   const { theme } = useTheme();
+  const { hasKeys, freeCalls, setFreeCalls, openFlash, flashOpen } = useByok();
   const reduce = useReducedMotion();
   const location = useLocation();
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [tour, setTour] = useState(false);
   const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) { setFreeCalls(null); return; }
+    api<{ free_calls?: FreeCallStatus | null }>("/auth/me")
+      .then((r) => setFreeCalls(r.free_calls ?? null))
+      .catch(() => {});
+  }, [signedIn, setFreeCalls]);
+  useEffect(() => {
+    if (signedIn && !hasKeys && freeCalls && freeCalls.limit > 0 && freeCalls.remaining === 0) {
+      toast.warning("You have used all 5 free hosted calls — bring your own API key (BYOK) to continue.", {
+        id: "nr-byok-limit-toast",
+        action: { label: "Add BYOK key", onClick: () => openFlash() },
+      });
+    }
+  }, [signedIn, hasKeys, freeCalls, openFlash]);
   // First visit: start the tour once the console has settled.
   useEffect(() => { if (!signedIn || tourSeen()) return; const t = setTimeout(() => setTour(true), 900); return () => clearTimeout(t); }, [signedIn]);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("nr-sidebar") === "collapsed"; } catch { return false; } });
@@ -236,6 +266,25 @@ export default function AppLayout() {
           </AnimatePresence>
           <div className="min-w-0 flex-1">
             <TopBar onSearch={() => setPalette(true)} onMenu={() => setDrawer(true)} />
+            <AnimatePresence initial={false}>
+              {!hasKeys && freeCalls && freeCalls.limit > 0 && freeCalls.remaining <= 0 && !flashOpen && (
+                <motion.div
+                  initial={reduce ? false : { opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  role="alert"
+                  className="mx-3 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent bg-[var(--accent-soft)] px-4 py-3 text-sm md:mx-6 lg:ml-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Lightning size={18} weight="fill" className="shrink-0 text-accent-text" />
+                    <span>
+                      <strong>5/5 free hosted API calls used.</strong> Bring your own key (BYOK) for Groq, Gemini, or NVIDIA to continue without depleting host credits.
+                    </span>
+                  </div>
+                  <Button size="sm" onClick={() => openFlash()}>Bring your own key</Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <AnimatePresence mode="wait">
               <motion.main key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="mx-auto w-full max-w-[1320px] px-3 pb-10 pt-7 md:px-6 lg:pl-3">
                 <Suspense fallback={<div className="grid gap-5"><div className="pulse h-8 w-48 rounded-lg bg-surface-2" /><div className="pulse h-40 rounded-xl bg-surface-2" /></div>}><FrozenOutlet /></Suspense>
@@ -244,6 +293,7 @@ export default function AppLayout() {
           </div>
         </div>
       </ClickSpark>
+      <ByokFlashDialog />
       <Palette open={palette} setOpen={setPalette} onTour={() => setTour(true)} />
       <Tour open={tour} onClose={() => setTour(false)} />
       <Toaster theme={theme} position="bottom-right" toastOptions={{ style: { borderRadius: 12, border: "1px solid var(--line-strong)", background: "var(--surface)", color: "var(--fg)", boxShadow: "none" } }} />

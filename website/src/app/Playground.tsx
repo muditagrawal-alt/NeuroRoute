@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import PathwayGraph, { type PathwayState } from "../components/PathwayGraph";
 import { Button, cx, Panel, Segmented, Switch, Tag } from "../components/ui";
 import { api, ApiError, type Step, type Summary, type TraceRow } from "../lib/api";
+import { useByok } from "../lib/byok";
 import { STOP_LABEL } from "../lib/format";
 import { PageTitle } from "./Layout";
 import { useLive } from "./live";
@@ -72,6 +73,7 @@ const blank = (): PathwayState => ({ plan: null, steps: [], escalations: [], con
 
 export default function Playground() {
   const [prompt, setPrompt] = useState(SAMPLES[1][1]);
+  const { openFlash } = useByok();
   const [preset, setPreset] = useState<(typeof PRESETS)[number]>("auto");
   const [floor, setFloor] = useState(0);
   const [sla, setSla] = useState("");
@@ -89,6 +91,7 @@ export default function Playground() {
   const [answer, setAnswer] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [needsByok, setNeedsByok] = useState(false);
   const [rated, setRated] = useState<string | null>(null);
   const ref = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -120,7 +123,7 @@ export default function Playground() {
   const plan = async () => {
     const content = prompt.trim();
     if (!content || running) return;
-    ref.current = null; setError(null); setAnswer(null); setSummary(null); setSteps([]); setRated(null);
+    ref.current = null; setError(null); setNeedsByok(false); setAnswer(null); setSummary(null); setSteps([]); setRated(null);
     try {
       const r = await api<{ plan: any; complexity: number; risk: string; risk_reasons: string[]; estimator: string; p_correct: Record<string, number> | null; shield: string[]; model: string | null }>("/v1/route/plan", { body: { model: `neuroroute/${preset}`, neuroroute: routeOpts(), messages: messages(content) } });
       setPath({ ...blank(), planned: true, plan: r.plan, complexity: r.complexity, risk: r.risk, initialTier: r.plan.tier });
@@ -134,7 +137,7 @@ export default function Playground() {
     if (!content || running) return;
     const id = "ui-" + Math.random().toString(36).slice(2, 10);
     ref.current = id;
-    setRunning(true); setError(null); setAnswer(null); setSummary(null); setSteps([]); setDecision(null); setRated(null); setPath(blank());
+    setRunning(true); setError(null); setNeedsByok(false); setAnswer(null); setSummary(null); setSteps([]); setDecision(null); setRated(null); setPath(blank());
     const opts: Record<string, unknown> = { client_ref: id, cache };
     Object.assign(opts, routeOpts());
     setDry(false);
@@ -155,7 +158,15 @@ export default function Playground() {
       }
     } catch (e) {
       ref.current = null; setPath(null);
-      setError(e instanceof ApiError && e.status === 429 ? "Rate limit reached. Try again in a minute." : e instanceof ApiError && e.status === 503 ? "Every provider for this tier is unavailable or rate-limited right now." : (e as Error).message);
+      if (e instanceof ApiError && (e.status === 402 || e.code === "byok_required")) {
+        setNeedsByok(true);
+        setError("You have used all 5 free hosted API calls. Add your own provider key (BYOK) to continue.");
+      } else if (e instanceof ApiError && e.status === 401) {
+        setNeedsByok(true);
+        setError("Your BYOK API key was rejected by the provider. Open BYOK settings to check or update your key.");
+      } else {
+        setError(e instanceof ApiError && e.status === 429 ? "Rate limit reached. Try again in a minute." : e instanceof ApiError && e.status === 503 ? "Every provider for this tier is unavailable or rate-limited right now." : (e as Error).message);
+      }
     } finally { setRunning(false); }
   };
 
@@ -220,7 +231,12 @@ export default function Playground() {
           </Panel>
 
           <Panel title="Pathway" action={summary ? <Tag tone={summary.terminated === "confident" || summary.terminated === "cache_hit" ? "ok" : "warn"}>{STOP_LABEL[summary.terminated] ?? summary.terminated}</Tag> : running ? <Tag tone="accent">running</Tag> : dry ? <Tag>plan only · no model called</Tag> : undefined}>
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
+            {error ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p role="alert" className="text-sm text-danger">{error}</p>
+                {needsByok && <Button size="sm" onClick={() => openFlash()}>Bring your own key</Button>}
+              </div>
+            ) : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
           </Panel>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

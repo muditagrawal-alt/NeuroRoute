@@ -89,6 +89,11 @@ class Registry:
     def has_tier(self, tier: str, required_modalities: set[str] | None = None) -> bool:
         return bool(self.candidates(tier, required_modalities))
 
+    def with_keys(self, provider_keys: dict[str, str]) -> "Registry":
+        """Return a request-scoped view enabling only providers present in `provider_keys`."""
+        allowed = {p for p, k in provider_keys.items() if k and p in self.providers}
+        return Registry(self.providers, self.tiers, allowed)
+
 
 def model_family(model: str) -> str:
     """Stable family key used to keep answer verification independent across provider aliases."""

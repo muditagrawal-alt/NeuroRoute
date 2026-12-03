@@ -4,8 +4,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Avatar, Button, Empty, Field, Input, Panel, Skeleton, Switch, Tag, TierTag } from "../components/ui";
+import { ByokCard } from "../components/ByokCard";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useByok, type FreeCallStatus } from "../lib/byok";
 import { fmtPct, TIER_NAME, timeAgo } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { PageTitle } from "./Layout";
@@ -86,7 +88,7 @@ export function Keys() {
 
   return (
     <>
-      <PageTitle title="API keys" sub="Keys authenticate your applications. Their traffic shows up in this console." action={<Button onClick={() => setOpen(true)}><Plus size={15} weight="bold" /> Create key</Button>} />
+      <PageTitle title="API keys" sub="Keys authenticate your applications. Their traffic shows up in this console. After 5 free hosted calls, pass your own provider key via X-BYOK-Groq, X-BYOK-Gemini, or X-BYOK-Nvidia headers." action={<Button onClick={() => setOpen(true)}><Plus size={15} weight="bold" /> Create key</Button>} />
       <Panel bodyClass="">
         {error ? <p role="alert" className="p-5 text-sm text-danger">{error}</p> : loading && !data ? <div className="grid gap-3 p-5">{[0, 1].map((i) => <Skeleton key={i} className="h-5" />)}</div> : !data?.data.length ? <Empty title="No keys yet" /> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
@@ -130,9 +132,11 @@ export function Keys() {
 export function Settings() {
   const { user, profile, logout } = useAuth();
   const { theme, toggle } = useTheme();
+  const { hasKeys, freeCalls } = useByok();
   const nav = useNavigate();
-  const me = useApi<{ limits: { per_minute: number; per_day: number } }>("/auth/me");
+  const me = useApi<{ limits: { per_minute: number; per_day: number }; free_calls?: FreeCallStatus | null }>("/auth/me");
   if (!user) return null;
+  const free = freeCalls ?? me.data?.free_calls ?? null;
   const rows: [string, React.ReactNode][] = [["Picture", <span className="inline-flex items-center gap-3"><Avatar user={user} size={36} /><span className="text-muted">From <a href="https://gravatar.com" target="_blank" rel="noreferrer" className="underline underline-offset-4">Gravatar</a> for your email</span></span>], ["Name", user.name], ["Email", user.email], ["Role", user.role === "admin" ? "Admin: sees all traffic on this deployment" : "Member: sees its own traffic"], ["Member since", new Date(user.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })]];
   return (
     <>
@@ -142,7 +146,11 @@ export function Settings() {
         <Panel title="Deployment"><dl className="grid gap-4 text-sm">
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Model profile</dt><dd className="font-mono">{profile}</dd></div>
           <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Your limits</dt><dd>{user.role === "admin" ? "Not limited (admin)" : me.data ? `${me.data.limits.per_minute || "unlimited"} requests a minute, ${me.data.limits.per_day || "unlimited"} a day` : "…"}</dd></div>
+          {user.role !== "admin" && free && (
+            <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Hosted trial</dt><dd>{hasKeys ? "Bypassed (BYOK keys active)" : `${free.used} of ${free.limit} free hosted calls used (${free.remaining} left)`}</dd></div>
+          )}
         </dl></Panel>
+        <div className="lg:col-span-2"><ByokCard variant="settings" /></div>
         <Panel title="Appearance"><div className="flex items-center justify-between text-sm"><span>Dark theme</span><Switch on={theme === "dark"} onChange={toggle} label="Dark theme" /></div></Panel>
         <Panel title="Session"><div className="flex items-center justify-between text-sm"><span className="text-muted">Signing out ends this session on the server.</span><Button variant="secondary" size="sm" onClick={async () => { await logout(); nav("/"); }}>Sign out</Button></div></Panel>
       </div>

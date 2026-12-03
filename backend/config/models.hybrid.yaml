@@ -164,6 +164,13 @@ tiers:
     tpm: 8000
     params:
       reasoning_effort: low
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    rpm: 40
+    timeout_s: 15
+    modalities:
+    - text
+    - image
   - provider: ollama
     model: gemma4:12b
     modalities:

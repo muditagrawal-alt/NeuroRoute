@@ -1,11 +1,21 @@
 import asyncio
 import json
 
+import openai
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.schemas import CreateKeyRequest, FeedbackRequest, ShadowReplayRequest
-from app.core.auth import DEMO_KEY_ID, AdminDep, ApiKeyDep, hash_key, new_key, trace_scope
+from app.api.schemas import ByokVerifyRequest, CreateKeyRequest, FeedbackRequest, ShadowReplayRequest
+from app.core.auth import (
+    DEMO_KEY_ID,
+    AdminDep,
+    ApiKeyDep,
+    client_ip,
+    extract_byok_keys,
+    hash_key,
+    new_key,
+    trace_scope,
+)
 from app.core.config import REPO_DIR
 from app.db import repo
 from app.db.models import ApiKey
@@ -30,9 +40,12 @@ async def healthz(request: Request):
 async def public_config(request: Request):
     """Unauthenticated: what the dashboard needs before the user has entered a key."""
     s = request.app.state.services
+    ip = client_ip(request)
     return {"demo_key": s.settings.public_demo_key or None, "production": s.settings.production,
             "profile": s.settings.profile,
-            "demo_limits": s.demo_limiter.snapshot() if s.demo_limiter else None}
+            "demo_limits": s.demo_limiter.snapshot() if s.demo_limiter else None,
+            "free_calls_limit": s.settings.free_calls_limit,
+            "demo_free": s.demo_limiter.free_status(ip) if s.demo_limiter else None}
 
 
 @router.get("/v1/memory/stats")
@@ -179,6 +192,67 @@ async def providers_health(request: Request, _: int | None = ApiKeyDep):
     tiers = {t: [{"model": m.key, "available": s.quota.available(m), "rpm": m.rpm, "rpd": m.rpd}
                  for m in s.registry.candidates(t)] for t in s.registry.tiers}
     return {"enabled": sorted(s.registry.enabled), "tiers": tiers, "usage": s.quota.snapshot()}
+
+
+def _nvidia_probe_model(services) -> str:
+    for tier in services.registry.tiers:
+        for ref in services.registry.candidates(tier):
+            if ref.provider == "nvidia":
+                return ref.model
+    return "nvidia/nemotron-3.5-bolt-e4b"
+
+
+@router.post("/v1/byok/verify")
+async def verify_byok(request: Request, body: ByokVerifyRequest | None = None, _: int | None = ApiKeyDep):
+    """Validate user-supplied BYOK keys against each provider without modifying server state."""
+    services = request.app.state.services
+    keys = extract_byok_keys(request)
+    if body is not None:
+        for provider in ("groq", "gemini", "nvidia"):
+            val = (getattr(body, provider) or "").strip()
+            if val:
+                keys[provider] = val
+    if not keys:
+        raise HTTPException(400, "provide at least one provider API key (groq, gemini, or nvidia)")
+
+    async def check_one(provider: str, api_key: str) -> tuple[str, dict]:
+        cfg = services.registry.providers.get(provider)
+        if cfg is None:
+            return provider, {"ok": False, "error": f"unknown provider {provider!r}"}
+        client = openai.AsyncOpenAI(
+            base_url=cfg.base_url,
+            api_key=api_key,
+            default_headers=cfg.extra_headers or None,
+            max_retries=0,
+            timeout=min(10.0, services.settings.nr_request_timeout_s),
+        )
+        try:
+            if provider == "nvidia":
+                # NVIDIA NIM /v1/models is unauthenticated, so run a 1-token check against a NIM model.
+                await client.chat.completions.create(
+                    model=_nvidia_probe_model(services),
+                    messages=[{"role": "user", "content": "ok"}],
+                    max_tokens=1,
+                )
+                return provider, {"ok": True}
+            models = await client.models.list()
+            count = len(getattr(models, "data", []) or [])
+            return provider, {"ok": True, "models": count}
+        except (openai.AuthenticationError, openai.BadRequestError):
+            return provider, {"ok": False, "error": "invalid API key"}
+        except openai.PermissionDeniedError:
+            return provider, {"ok": False, "error": "access denied (403)"}
+        except openai.RateLimitError:
+            return provider, {"ok": True, "note": "rate-limited (429) — key recognized"}
+        except openai.APIStatusError as e:
+            return provider, {"ok": False, "error": f"provider returned HTTP {e.status_code}"}
+        except (openai.APITimeoutError, openai.APIConnectionError):
+            return provider, {"ok": False, "error": "could not reach provider"}
+        finally:
+            await client.close()
+
+    results = dict(await asyncio.gather(*(check_one(p, k) for p, k in keys.items())))
+    return {"ok": all(r["ok"] for r in results.values()), "providers": results}
 
 
 @router.post("/admin/keys", dependencies=[AdminDep])

@@ -1,9 +1,12 @@
 """Calls a tier, trying each candidate model in order with quota-aware failover."""
 
+import hashlib
 import math
 import re
 import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -100,6 +103,9 @@ StreamCaller = Callable[[ModelRef, list[Message], dict[str, Any], Callable[[str]
                         Awaitable[CallOutput]]
 
 
+_ACTIVE_BYOK: ContextVar[dict[str, str] | None] = ContextVar("active_byok", default=None)
+
+
 class ProviderPool:
     def __init__(self, settings: Settings, registry: Registry, quota: QuotaManager,
                  caller: Caller | None = None, stream_caller: StreamCaller | None = None):
@@ -107,10 +113,33 @@ class ProviderPool:
         self.registry = registry
         self.quota = quota
         self._clients: dict[str, openai.AsyncOpenAI] = {}
+        self._byok_clients: OrderedDict[tuple[str, str], openai.AsyncOpenAI] = OrderedDict()
         self._caller = caller or self._openai_call
         self._stream_caller = stream_caller or getattr(caller, "stream", None) or self._openai_stream_call
 
     def _client(self, provider: str) -> openai.AsyncOpenAI:
+        byok = _ACTIVE_BYOK.get()
+        if byok is not None:
+            raw_key = byok.get(provider)
+            if not raw_key:
+                raise ProviderError(401, f"no BYOK API key provided for provider '{provider}'")
+            cache_key = (provider, hashlib.sha256(raw_key.encode()).hexdigest())
+            client = self._byok_clients.get(cache_key)
+            if client is not None:
+                self._byok_clients.move_to_end(cache_key)
+                return client
+            cfg = self.registry.providers[provider]
+            client = openai.AsyncOpenAI(
+                base_url=cfg.base_url,
+                api_key=raw_key,
+                default_headers=cfg.extra_headers or None,
+                max_retries=0,
+                timeout=self.settings.nr_request_timeout_s,
+            )
+            self._byok_clients[cache_key] = client
+            if len(self._byok_clients) > 256:
+                self._byok_clients.popitem(last=False)
+            return client
         if provider not in self._clients:
             cfg = self.registry.providers[provider]
             self._clients[provider] = openai.AsyncOpenAI(
@@ -188,107 +217,130 @@ class ProviderPool:
     async def stream_complete(self, tier: str, messages: list[Message],
                               on_chunk: Callable[[str], Awaitable[None]], *,
                               required_modalities: set[str] | None = None,
+                              provider_keys: dict[str, str] | None = None,
                               **params: Any) -> LLMResult:
         """Stream one answer, failing over only before any text has reached the client."""
+        use_byok = bool(provider_keys)
+        reg = self.registry.with_keys(provider_keys) if use_byok else self.registry
+        use_quota = not use_byok
         attempts: list[dict] = []
         expected = estimate_tokens(all_text(messages)) + int(params.get("max_tokens") or 512) // 2
-        for ref in self.registry.candidates(tier, required_modalities):
-            if not self.quota.available(ref, expected):
-                attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
-                continue
-            self.quota.acquire(ref)
-            call_params = {**ref.params, **{
-                k: v for k, v in params.items()
-                if v is not None and (k not in MODEL_SPECIFIC_PARAMS or k in ref.params)}}
-            call_params.pop("logprobs", None)  # provider logprobs commonly conflict with streaming
-            if ref.timeout_s:
-                call_params["timeout"] = ref.timeout_s
-            started = time.perf_counter()
-            pieces: list[str] = []
+        token = _ACTIVE_BYOK.set(provider_keys if use_byok else None)
+        try:
+            for ref in reg.candidates(tier, required_modalities):
+                if use_quota and not self.quota.available(ref, expected):
+                    attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
+                    continue
+                if use_quota:
+                    self.quota.acquire(ref)
+                call_params = {**ref.params, **{
+                    k: v for k, v in params.items()
+                    if v is not None and (k not in MODEL_SPECIFIC_PARAMS or k in ref.params)}}
+                call_params.pop("logprobs", None)  # provider logprobs commonly conflict with streaming
+                if ref.timeout_s:
+                    call_params["timeout"] = ref.timeout_s
+                started = time.perf_counter()
+                pieces: list[str] = []
 
-            async def collect(chunk: str, _pieces=pieces) -> None:
-                _pieces.append(chunk)
-                await on_chunk(chunk)
+                async def collect(chunk: str, _pieces=pieces) -> None:
+                    _pieces.append(chunk)
+                    await on_chunk(chunk)
 
-            try:
-                out = await self._stream_caller(ref, messages, call_params, collect)
-            except ProviderError as e:
-                self.quota.on_failure(ref, e.status, str(e), e.retry_after)
-                attempts.append({"model": ref.key, "error": e.status})
-                if pieces:
-                    raise AllProvidersFailed(tier, attempts) from e
-                continue
-            except Exception as e:
-                self.quota.on_failure(ref, 0, str(e))
-                attempts.append({"model": ref.key, "error": 0})
-                if pieces:
-                    raise AllProvidersFailed(tier, attempts) from e
-                continue
-            latency = int((time.perf_counter() - started) * 1000)
-            used_in = out.tokens_in or estimate_tokens(all_text(messages))
-            used_out = out.tokens_out or estimate_tokens(out.text)
-            used = used_in + used_out
-            self.quota.on_success(ref, out.headers, used)
-            attempts.append({"model": ref.key, "ok": True})
-            return LLMResult(text=out.text, tier=tier, provider=ref.provider, model=ref.model,
-                             tokens_in=out.tokens_in or estimate_tokens(all_text(messages)),
-                             tokens_out=out.tokens_out or estimate_tokens(out.text), latency_ms=latency,
-                             finish_reason=out.finish_reason, attempts=attempts, logprobs=None,
-                             tool_calls=out.tool_calls)
-        raise AllProvidersFailed(tier, attempts)
+                try:
+                    out = await self._stream_caller(ref, messages, call_params, collect)
+                except ProviderError as e:
+                    if use_quota:
+                        self.quota.on_failure(ref, e.status, str(e), e.retry_after)
+                    attempts.append({"model": ref.key, "error": e.status})
+                    if pieces:
+                        raise AllProvidersFailed(tier, attempts) from e
+                    continue
+                except Exception as e:
+                    if use_quota:
+                        self.quota.on_failure(ref, 0, str(e))
+                    attempts.append({"model": ref.key, "error": 0})
+                    if pieces:
+                        raise AllProvidersFailed(tier, attempts) from e
+                    continue
+                latency = int((time.perf_counter() - started) * 1000)
+                used_in = out.tokens_in or estimate_tokens(all_text(messages))
+                used_out = out.tokens_out or estimate_tokens(out.text)
+                used = used_in + used_out
+                if use_quota:
+                    self.quota.on_success(ref, out.headers, used)
+                attempts.append({"model": ref.key, "ok": True})
+                return LLMResult(text=out.text, tier=tier, provider=ref.provider, model=ref.model,
+                                 tokens_in=out.tokens_in or estimate_tokens(all_text(messages)),
+                                 tokens_out=out.tokens_out or estimate_tokens(out.text), latency_ms=latency,
+                                 finish_reason=out.finish_reason, attempts=attempts, logprobs=None,
+                                 tool_calls=out.tool_calls)
+            raise AllProvidersFailed(tier, attempts)
+        finally:
+            _ACTIVE_BYOK.reset(token)
 
     async def complete(self, tier: str, messages: list[Message], *, required_modalities: set[str] | None = None,
-                       exclude_family: str | None = None, **params: Any) -> LLMResult:
+                       exclude_family: str | None = None, provider_keys: dict[str, str] | None = None,
+                       **params: Any) -> LLMResult:
+        use_byok = bool(provider_keys)
+        reg = self.registry.with_keys(provider_keys) if use_byok else self.registry
+        use_quota = not use_byok
         attempts: list[dict] = []
         expected = estimate_tokens(all_text(messages)) + int(params.get("max_tokens") or 512) // 2
-        all_candidates = self.registry.candidates(tier, required_modalities)
+        all_candidates = reg.candidates(tier, required_modalities)
         if exclude_family:
             candidates = [ref for ref in all_candidates if model_family(ref.model) != exclude_family]
             fallback = [ref for ref in all_candidates if model_family(ref.model) == exclude_family]
         else:
             candidates, fallback = all_candidates, []
         fallback_started = False
-        for ref in [*candidates, *fallback]:
-            if ref in fallback and not fallback_started:
-                # Preserve availability if every independent verifier is unavailable, while making
-                # the correlated fallback visible in the trace.
-                attempts.append({"skipped_family_exclusion": exclude_family,
-                                 "reason": "independent verifier unavailable"})
-                fallback_started = True
-            if not self.quota.available(ref, expected):
-                attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
-                continue
-            self.quota.acquire(ref)
-            call_params = {**ref.params, **{
-                k: v for k, v in params.items()
-                if v is not None and (k not in MODEL_SPECIFIC_PARAMS or k in ref.params)}}
-            if self.registry.providers[ref.provider].logprobs and "tools" not in call_params:
-                call_params.setdefault("logprobs", True)
-            if ref.timeout_s:
-                call_params["timeout"] = ref.timeout_s  # per-request option of the OpenAI client
-            start = time.perf_counter()
-            try:
-                out = await self._caller(ref, messages, call_params)
-            except ProviderError as e:
-                self.quota.on_failure(ref, e.status, str(e), e.retry_after)
-                attempts.append({"model": ref.key, "error": e.status})
-                continue
-            latency_ms = out.latency_ms if out.latency_ms is not None else int((time.perf_counter() - start) * 1000)
-            used = ((out.tokens_in or estimate_tokens(all_text(messages)))
-                    + (out.tokens_out or estimate_tokens(out.text)))
-            self.quota.on_success(ref, out.headers, used)
-            attempts.append({"model": ref.key, "ok": True})
-            return LLMResult(
-                text=out.text,
-                tier=tier,
-                provider=ref.provider,
-                model=ref.model,
-                tokens_in=out.tokens_in or estimate_tokens(all_text(messages)),
-                tokens_out=out.tokens_out or estimate_tokens(out.text),
-                latency_ms=latency_ms,
-                finish_reason=out.finish_reason,
-                attempts=attempts,
-                logprobs=out.logprobs,
-                tool_calls=out.tool_calls,
-            )
-        raise AllProvidersFailed(tier, attempts)
+        token = _ACTIVE_BYOK.set(provider_keys if use_byok else None)
+        try:
+            for ref in [*candidates, *fallback]:
+                if ref in fallback and not fallback_started:
+                    # Preserve availability if every independent verifier is unavailable, while making
+                    # the correlated fallback visible in the trace.
+                    attempts.append({"skipped_family_exclusion": exclude_family,
+                                     "reason": "independent verifier unavailable"})
+                    fallback_started = True
+                if use_quota and not self.quota.available(ref, expected):
+                    attempts.append({"model": ref.key, "skipped": "quota_or_circuit"})
+                    continue
+                if use_quota:
+                    self.quota.acquire(ref)
+                call_params = {**ref.params, **{
+                    k: v for k, v in params.items()
+                    if v is not None and (k not in MODEL_SPECIFIC_PARAMS or k in ref.params)}}
+                if reg.providers[ref.provider].logprobs and "tools" not in call_params:
+                    call_params.setdefault("logprobs", True)
+                if ref.timeout_s:
+                    call_params["timeout"] = ref.timeout_s  # per-request option of the OpenAI client
+                start = time.perf_counter()
+                try:
+                    out = await self._caller(ref, messages, call_params)
+                except ProviderError as e:
+                    if use_quota:
+                        self.quota.on_failure(ref, e.status, str(e), e.retry_after)
+                    attempts.append({"model": ref.key, "error": e.status})
+                    continue
+                latency_ms = out.latency_ms if out.latency_ms is not None else int((time.perf_counter() - start) * 1000)
+                used = ((out.tokens_in or estimate_tokens(all_text(messages)))
+                        + (out.tokens_out or estimate_tokens(out.text)))
+                if use_quota:
+                    self.quota.on_success(ref, out.headers, used)
+                attempts.append({"model": ref.key, "ok": True})
+                return LLMResult(
+                    text=out.text,
+                    tier=tier,
+                    provider=ref.provider,
+                    model=ref.model,
+                    tokens_in=out.tokens_in or estimate_tokens(all_text(messages)),
+                    tokens_out=out.tokens_out or estimate_tokens(out.text),
+                    latency_ms=latency_ms,
+                    finish_reason=out.finish_reason,
+                    attempts=attempts,
+                    logprobs=out.logprobs,
+                    tool_calls=out.tool_calls,
+                )
+            raise AllProvidersFailed(tier, attempts)
+        finally:
+            _ACTIVE_BYOK.reset(token)

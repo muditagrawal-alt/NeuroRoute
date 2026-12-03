@@ -159,8 +159,19 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
 
     app = FastAPI(title="NeuroRoute", version="0.1.0", lifespan=lifespan,
                   description="Self-optimizing AI inference gateway (OpenAI-compatible).")
-    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
-                       allow_methods=["*"], allow_headers=["*"], expose_headers=["x-neuroroute-trace-id"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[
+            "x-neuroroute-trace-id",
+            "x-neuroroute-byok",
+            "x-neuroroute-free-limit",
+            "x-neuroroute-free-used",
+            "x-neuroroute-free-remaining",
+        ],
+    )
     app.add_middleware(CatalystRequestContextMiddleware, settings=settings)
 
     app.include_router(chat.router)

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Button, cx, Panel, Tag, TierTag } from "../components/ui";
 import { api, ApiError, type Summary } from "../lib/api";
+import { useByok } from "../lib/byok";
 import { fmtMs, fmtUsd, STOP_LABEL } from "../lib/format";
 import { PageTitle } from "./Layout";
 import { Answer, SAMPLES } from "./Playground";
@@ -20,6 +21,7 @@ interface Result { state: "running" | "done" | "error"; answer?: string; s?: Sum
 
 /** The same prompt through several routing settings at once, side by side. */
 export default function Compare() {
+  const { hasKeys, freeCalls, openFlash } = useByok();
   const [prompt, setPrompt] = useState(SAMPLES[2]?.[1] ?? SAMPLES[0][1]);
   const [picked, setPicked] = useState<Id[]>(["eco", "auto", "quality"]);
   const [results, setResults] = useState<Partial<Record<Id, Result>>>({});
@@ -34,7 +36,7 @@ export default function Compare() {
       const opt = OPTIONS.find((o) => o.id === id)!;
       api<{ choices: { message: { content: string } }[]; neuroroute: Summary }>("/v1/chat/completions", { body: { model: opt.model, neuroroute: { cache: false }, messages: [{ role: "user", content }] } })
         .then((r) => setResults((x) => ({ ...x, [id]: { state: "done", answer: r.choices[0]?.message.content ?? "", s: r.neuroroute } })))
-        .catch((e) => setResults((x) => ({ ...x, [id]: { state: "error", error: e instanceof ApiError && e.status === 429 ? "Rate limit reached. Try again in a minute." : (e as Error).message } })));
+        .catch((e) => setResults((x) => ({ ...x, [id]: { state: "error", error: e instanceof ApiError && e.status === 402 ? "Free 5-call limit reached — add your BYOK key to continue." : e instanceof ApiError && e.status === 401 ? "Your BYOK key was rejected. Check Settings or click BYOK." : e instanceof ApiError && e.status === 429 ? "Rate limit reached. Try again in a minute." : (e as Error).message } })));
     }
   };
 
@@ -60,7 +62,10 @@ export default function Compare() {
                 className={cx("h-8 rounded-lg border px-3 text-sm transition-colors", on ? "border-fg bg-fg text-bg" : "border-line-strong text-muted hover:text-fg")}>{o.label}</motion.button>
             );
           })}
-          <span className="text-xs text-muted">2 to 4</span>
+          <span className="text-xs text-muted">2 to 4{!hasKeys && freeCalls ? ` · ${freeCalls.remaining}/${freeCalls.limit} free left` : ""}</span>
+          {!hasKeys && freeCalls && freeCalls.remaining <= 0 && (
+            <button type="button" onClick={() => openFlash()} className="text-xs font-medium text-accent-text underline underline-offset-4">Add BYOK key</button>
+          )}
           <Button onClick={run} disabled={running || !prompt.trim()} className="ml-auto">{running ? "Running" : "Run all"} <Play size={14} weight="fill" /></Button>
         </div>
       </Panel>

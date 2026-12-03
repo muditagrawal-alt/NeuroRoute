@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUp, ArrowUpRight, GithubLogo, List, Moon, Sun, X } fro
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
+import { Toaster } from "sonner";
 import { Container, cx, LinkButton, Logo, LogoMark } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { links } from "../lib/site";
@@ -195,6 +196,7 @@ function ScrollToTop() {
 }
 
 export default function MarketingLayout() {
+  const { theme } = useTheme();
   return (
     <SmoothScroll>
       <ScrollToTop />
@@ -204,6 +206,7 @@ export default function MarketingLayout() {
       <main id="main" className="relative z-10 bg-bg pt-[76px]"><Outlet /></main>
       <Footer />
       <CatButton />
+      <Toaster theme={theme} position="bottom-right" toastOptions={{ style: { borderRadius: 12, border: "1px solid var(--line-strong)", background: "var(--surface)", color: "var(--fg)", boxShadow: "none" } }} />
     </SmoothScroll>
   );
 }

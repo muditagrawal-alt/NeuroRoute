@@ -104,6 +104,7 @@ class Trace:
             "cache": self.cache,
             "risk_reasons": self.risk_reasons,
             "confidence_detail": self.confidence_detail,
+            "byok": self.features.get("byok"),
         }
 
     def to_dict(self) -> dict:

@@ -14,6 +14,7 @@ from app.core.auth import (
     CONSOLE_KEY_NAME,
     SESSION_COOKIE,
     UserDep,
+    client_ip,
     console_key_id,
     create_api_key,
     create_session,
@@ -71,7 +72,7 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 
 
 def _throttle(request: Request, what: str) -> None:
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     wait = request.app.state.services.auth_limiter.check(f"{what}:{ip}")
     if wait is not None:
         raise HTTPException(429, "too many attempts; try again in a few minutes",
@@ -190,9 +191,13 @@ async def session(request: Request):
 
 @router.get("/auth/me")
 async def me(request: Request, user: User = UserDep):
-    s = request.app.state.services.settings
+    services = request.app.state.services
+    s = services.settings
+    free = (None if user.role == "admin" or not services.free_calls
+            else await services.free_calls.status(services.persistence, user.id))
     return {"user": _user_dict(user), "profile": s.profile,
-            "limits": {"per_minute": s.user_rpm, "per_day": s.user_daily_cap}}
+            "limits": {"per_minute": s.user_rpm, "per_day": s.user_daily_cap},
+            "free_calls": free}
 
 
 @router.get("/v1/keys")
