@@ -79,7 +79,7 @@ export default function Hero() {
     <section ref={ref} className="relative overflow-hidden">
       <Container className="relative pb-0 pt-16 lg:pt-20">
         <motion.div style={reduce ? undefined : { y: headY, opacity: headOpacity }}>
-          <p className="mb-6 font-mono text-xs uppercase tracking-[0.14em] text-accent-text">Inference gateway</p>
+          <p className="mb-6 text-center font-mono text-xs italic uppercase tracking-[0.14em] text-accent-text">Inference gateway</p>
           <h1 className="sr-only">Stop sending every request to your biggest model.</h1>
           <div aria-hidden className="text-[clamp(2.5rem,6.3vw,6rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
             <SplitText text="Stop sending every request to your biggest model." splitType="chars" delay={14} duration={0.9} ease="power4.out"
