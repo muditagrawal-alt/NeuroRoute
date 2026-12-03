@@ -246,7 +246,7 @@ Response headers always report remaining hosted free calls (`x-neuroroute-free-l
 
 ```bash
 cd backend
-uv sync --extra dev --extra tools
+uv sync --group dev --extra tools
 cp ../.env.example ../.env  # set GROQ_API_KEY / GEMINI_API_KEY / NVIDIA_API_KEY or Ollama URL
 uv run uvicorn app.main:app --reload --port 7860
 ```
