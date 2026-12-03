@@ -176,6 +176,8 @@ async def delete_user(user_id: int, request: Request, me: User = AdminUserDep):
             await s.execute(update(ApiKey).where(ApiKey.user_id == user.id).values(revoked=True, user_id=None))
             await s.delete(user)
             await s.commit()
+    if services.free_calls is not None:
+        await services.free_calls.reset(services.persistence, user.id)
     return {"ok": True}
 
 

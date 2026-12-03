@@ -123,6 +123,9 @@ async def signup(body: SignupRequest, request: Request, response: Response):
             await create_api_key(s, CONSOLE_KEY_NAME, user.id)
             token = await create_session(s, user, services.settings.session_days)
             await s.commit()
+    # SQLite can reassign a deleted user's primary key; ensure fresh accounts never inherit stale counters.
+    if services.free_calls is not None:
+        await services.free_calls.reset(services.persistence, user.id)
     _set_cookie(request, response, token)
     return {"user": _user_dict(user)}
 

@@ -334,3 +334,54 @@ async def test_verify_byok_endpoint(tmp_path: Path, monkeypatch):
             assert body["providers"]["groq"]["ok"] is True
             assert body["providers"]["gemini"]["ok"] is False
             assert body["providers"]["nvidia"]["ok"] is True
+
+
+async def test_deleted_user_id_reuse_does_not_inherit_free_call_count(tmp_path: Path):
+    s = _prod_settings(tmp_path)
+    app = create_app(s, caller=_OkCaller(), embedder=HashingEmbedder())
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as admin_c:
+            # _prod_settings seeds owner@example.com as admin (id=1).
+            r_adm = await admin_c.post("/auth/login", json={
+                "email": "owner@example.com", "password": "OwnerPassword123!",
+            })
+            assert r_adm.status_code == 200, r_adm.text
+
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as c1:
+                up1 = await c1.post("/auth/signup", json={
+                    "email": "first@example.com", "password": "Password123!", "name": "First",
+                })
+                assert up1.status_code == 201, up1.text
+                first_id = up1.json()["user"]["id"]
+                for i in range(5):
+                    r = await c1.post("/v1/chat/completions", json={
+                        "model": "neuroroute/auto",
+                        "messages": [{"role": "user", "content": f"Exhaust {i}"}],
+                    })
+                    assert r.status_code == 200, r.text
+                blocked = await c1.post("/v1/chat/completions", json={
+                    "model": "neuroroute/auto",
+                    "messages": [{"role": "user", "content": "Over quota"}],
+                })
+                assert blocked.status_code == 402
+
+            # Delete the exhausted member via admin API.
+            deleted = await admin_c.delete(f"/v1/admin/users/{first_id}")
+            assert deleted.status_code == 200, deleted.text
+
+            # New signup (even if SQLite reuses first_id) gets a fresh 0/5 free allowance.
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as c2:
+                up2 = await c2.post("/auth/signup", json={
+                    "email": "second@example.com", "password": "Password123!", "name": "Second",
+                })
+                assert up2.status_code == 201, up2.text
+                me2 = (await c2.get("/auth/me")).json()
+                assert me2["free_calls"] == {"limit": 5, "used": 0, "remaining": 5}
+                first_ok = await c2.post("/v1/chat/completions", json={
+                    "model": "neuroroute/auto",
+                    "messages": [{"role": "user", "content": "Fresh call"}],
+                })
+                assert first_ok.status_code == 200, first_ok.text
+                assert first_ok.headers["x-neuroroute-free-used"] == "1"
+                assert first_ok.headers["x-neuroroute-free-remaining"] == "4"

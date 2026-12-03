@@ -139,3 +139,10 @@ class FreeCallTracker:
             used += 1
             await repo.set_setting(persistence, f"free_calls:u:{user_id}", used)
             return True, used, max(0, self.limit - used)
+
+    async def reset(self, persistence, user_id: int) -> None:
+        """Clear any stored call count for user_id so deleted/reused IDs never inherit old quotas."""
+        if persistence is None:
+            return
+        async with self._lock(user_id):
+            await repo.set_setting(persistence, f"free_calls:u:{user_id}", 0)
