@@ -168,13 +168,6 @@ class ExperienceMemory:
                 {"embedder": self.embedder_name, "dim": self.dim, "ladder": LADDER, "meta": self._meta}))
             self._pending = 0
 
-    def maybe_save(self, every: int = 25) -> None:
-        if self._pending >= every:
-            try:
-                self.save()
-            except Exception:
-                log.exception("could not persist experience memory")
-
     @classmethod
     def load(cls, path: Path, dim: int, embedder_name: str, **kw) -> "ExperienceMemory":
         mem = cls(dim, embedder_name, path=path, **kw)

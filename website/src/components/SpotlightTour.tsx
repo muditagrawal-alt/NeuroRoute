@@ -32,8 +32,6 @@ interface SpotlightTourProps {
   startLabel?: string;
   finishLabel: string;
   finishTo?: string;
-  secondaryFinishLabel?: string;
-  onSecondaryFinish?: () => void;
 }
 
 function visibleTarget(name?: string): HTMLElement | null {
@@ -66,8 +64,6 @@ export default function SpotlightTour({
   startLabel = "Start tour",
   finishLabel,
   finishTo,
-  secondaryFinishLabel,
-  onSecondaryFinish,
 }: SpotlightTourProps) {
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -275,21 +271,6 @@ export default function SpotlightTour({
                 {safeIdx > 0 && (
                   <Button variant="secondary" size="sm" onClick={() => setI(safeIdx - 1)} aria-label="Previous step">
                     <ArrowLeft size={14} /> Back
-                  </Button>
-                )}
-                {last && secondaryFinishLabel && onSecondaryFinish && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      markDone();
-                      scrolledStepRef.current = null;
-                      onClose();
-                      setI(0);
-                      onSecondaryFinish();
-                    }}
-                  >
-                    {secondaryFinishLabel}
                   </Button>
                 )}
                 {last ? (

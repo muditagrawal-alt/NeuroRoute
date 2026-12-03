@@ -217,25 +217,6 @@ async def _persist(services, trace, api_key_id):
                              "prompt_preview": trace.prompt_preview})
 
 
-async def _stream(cid: str, created: int, model: str, result, extra: dict):
-    """The plan runs to completion (it may verify/escalate) before streaming the final answer, so the
-    client only ever receives an answer that passed the confidence check."""
-    answer = result.answer
-    def chunk(delta: dict, finish: str | None = None, **more) -> str:
-        return "data: " + json.dumps({"id": cid, "object": "chat.completion.chunk", "created": created,
-                                      "model": model, "choices": [{"index": 0, "delta": delta,
-                                                                   "finish_reason": finish}], **more}) + "\n\n"
-
-    yield chunk({"role": "assistant"})
-    for i in range(0, len(answer), 48):
-        yield chunk({"content": answer[i:i + 48]})
-        await asyncio.sleep(0)
-    if result.tool_calls:
-        yield chunk({"tool_calls": [{"index": i, **tc} for i, tc in enumerate(result.tool_calls)]})
-    yield chunk({}, result.finish_reason, **extra)
-    yield "data: [DONE]\n\n"
-
-
 async def _stream_live(completion_id: str, created: int, model: str, queue: asyncio.Queue,
                        task: asyncio.Task, services, api_key_id: int | None):
     """Forward provider deltas when the plan has no checks; otherwise stream the checked answer at the end."""

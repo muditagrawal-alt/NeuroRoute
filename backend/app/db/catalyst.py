@@ -350,9 +350,6 @@ class CatalystStore:
         await self._sync(self._update_sync, RECORDS, int(_field(row, "ROWID")),
                          {"Payload": _payload_encode(payload)})
 
-    async def validate_user_table(self) -> None:
-        await self.validate_schema()
-
     async def count_users(self) -> int:
         return await self._sync(self._count_sync, RECORDS, ["RecordType='User'"])
 
@@ -511,9 +508,6 @@ class CatalystStore:
             expires = _parse_datetime(payload.get("expires_at"))
             if expires is not None and expires < now:
                 await self._sync(self._delete_sync, RECORDS, int(_field(row, "ROWID")))
-
-    async def delete_session_records(self, user_id: int) -> None:
-        await self.delete_sessions_for_user(user_id)
 
     async def get_setting(self, key: str, default: Any) -> Any:
         row = await self._one_record("Setting", key)

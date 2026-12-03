@@ -3,7 +3,6 @@ export const fmtUsd = (v: number | null | undefined) =>
 export const fmtMs = (v: number | null | undefined) =>
   v == null ? "–" : v >= 10_000 ? (v / 1000).toFixed(0) + " s" : v >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms";
 export const fmtPct = (v: number | null | undefined, digits = 0) => (v == null ? "–" : (100 * v).toFixed(digits) + "%");
-export const fmtInt = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString("en-US"));
 export const timeAgo = (iso: string) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return "just now";
