@@ -57,9 +57,11 @@
 
 ## About NeuroRoute
 
+> **Live App:** https://neuroroute-navy.vercel.app · **Live API & Swagger Docs:** https://129.146.16.224.nip.io/docs · **Submission Overview:** [`docs/SUBMISSION.md`](docs/SUBMISSION.md)
+
 Most LLM gateways stop at static routing or fallbacks: every prompt either hits a single oversized frontier model (`Input → Large Model → Output`), or pays only to pick a single model tier with zero tool orchestration, verification, or stopping criteria.
 
-**NeuroRoute** solves this with a **6-stage adaptive inference planner and runtime** behind a drop-in OpenAI-compatible gateway (`/v1/chat/completions`), compiling a custom computational graph of models, retrieval, deterministic checks, verification, and escalation for every prompt. *(Full hackathon submission summary: [`docs/SUBMISSION.md`](docs/SUBMISSION.md).)*
+**NeuroRoute** replaces static single-model routing with a **6-stage adaptive inference planner and runtime** behind a drop-in OpenAI-compatible gateway (`/v1/chat/completions`), compiling a custom computational graph of models, retrieval, deterministic checks, verification, and escalation for every prompt.
 
 ### Problem Being Addressed
 - **Static pipeline waste (`Input → Fixed Large Model → Output`)**: Trivial classification or rewrite prompts pay large-model latency and token spend (`$0.001529` per correct answer on `fixed-T2` vs `$0.000088` on `fixed-T0`).
