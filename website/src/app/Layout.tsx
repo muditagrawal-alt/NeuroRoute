@@ -77,7 +77,7 @@ function Palette({ open, setOpen, onTour }: { open: boolean; setOpen: (v: boolea
 }
 
 /** A floating bar above the page: where you are, the gateway's live state, search and theme. */
-function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void }) {
+function TopBar({ onSearch, onMenu, onTour }: { onSearch: () => void; onMenu: () => void; onTour: () => void }) {
   const { theme, toggle } = useTheme();
   const { connected } = useLive();
   const { hasKeys, freeCalls, openFlash } = useByok();
@@ -95,16 +95,19 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
       <div className="flex items-center gap-1.5">
         {!connected && <span className="hidden px-2 text-xs text-muted sm:inline" role="status">Reconnecting to live updates</span>}
         {hasKeys ? (
-          <button type="button" onClick={() => openFlash()} title="Manage Bring Your Own Key (BYOK) keys" className="press inline-flex items-center rounded-lg p-0.5">
+          <button type="button" data-tour="byok-quota" onClick={() => openFlash()} title="Manage Bring Your Own Key (BYOK) keys" className="press inline-flex items-center rounded-lg p-0.5">
             <Tag tone="ok"><Key size={12} weight="fill" /> BYOK active</Tag>
           </button>
         ) : freeCalls ? (
-          <button type="button" onClick={() => openFlash()} title="Hosted API calls left before BYOK is required" className="press inline-flex items-center rounded-lg p-0.5">
+          <button type="button" data-tour="byok-quota" onClick={() => openFlash()} title="Hosted API calls left before BYOK is required" className="press inline-flex items-center rounded-lg p-0.5">
             <Tag tone={freeCalls.remaining <= 0 ? "danger" : freeCalls.remaining <= 1 ? "warn" : "neutral"}>
               {freeCalls.remaining}/{freeCalls.limit} free left
             </Tag>
           </button>
         ) : null}
+        <button type="button" onClick={onTour} aria-label="Workspace tour" title="Take the workspace tour" className="press inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+          <Compass size={16} /> <span className="hidden xl:inline">Tour</span>
+        </button>
         <button type="button" onClick={onSearch} data-tour="search" className="press hidden h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-2 sm:inline-flex">
           <MagnifyingGlass size={15} /> Search <kbd className="ml-3 font-mono text-[11px]">⌘K</kbd>
         </button>
@@ -265,7 +268,7 @@ export default function AppLayout() {
             </>)}
           </AnimatePresence>
           <div className="min-w-0 flex-1">
-            <TopBar onSearch={() => setPalette(true)} onMenu={() => setDrawer(true)} />
+            <TopBar onSearch={() => setPalette(true)} onMenu={() => setDrawer(true)} onTour={() => setTour(true)} />
             <AnimatePresence initial={false}>
               {!hasKeys && freeCalls && freeCalls.limit > 0 && freeCalls.remaining <= 0 && !flashOpen && (
                 <motion.div

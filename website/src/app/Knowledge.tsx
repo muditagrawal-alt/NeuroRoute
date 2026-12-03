@@ -68,7 +68,7 @@ export default function Knowledge() {
         </Panel>
 
         <Panel title="Test retrieval" className="self-start">
-          <form onSubmit={search} className="flex gap-2">
+          <form data-tour="knowledge-search" onSubmit={search} className="flex gap-2">
             <div className="relative flex-1"><MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><label htmlFor="kb-q" className="sr-only">Question</label><Input id="kb-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="What is the refund window?" className="pl-9" /></div>
             <Button type="submit" variant="secondary" disabled={searching || !q.trim()}>{searching ? "Searching" : "Search"}</Button>
           </form>

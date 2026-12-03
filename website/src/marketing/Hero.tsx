@@ -34,7 +34,7 @@ function LiveDemo() {
   const done = n >= demo.final.steps.length;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line-strong bg-surface">
+    <div data-tour="site-demo" className="overflow-hidden rounded-lg border border-line-strong bg-surface">
       <div role="tablist" aria-label="Example requests" className="flex overflow-x-auto border-b border-line">
         {DEMOS.map((d, i) => (
           <button key={d.label} role="tab" aria-selected={i === idx} onClick={() => pick(i)}

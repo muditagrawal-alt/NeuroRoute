@@ -45,7 +45,7 @@ export default function Overview() {
     <>
       <PageTitle title="Overview" sub="Your traffic through the gateway." action={<div><Tabs label="Window" value={win} onChange={setWin} items={[{ id: "1h", label: "1 hour" }, { id: "24h", label: "24 hours" }, { id: "7d", label: "7 days" }, { id: "30d", label: "30 days" }]} /></div>} />
       {stats.error && <p role="alert" className="mb-4 rounded-md border border-danger/40 px-4 py-3 text-sm text-danger">{stats.error}</p>}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
+      <div data-tour="overview-kpis" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
         {!s ? [0, 1, 2, 3].map((i) => <div key={i} className="bg-surface p-5"><Skeleton className="h-4 w-24" /><Skeleton className="mt-3 h-8 w-20" /></div>) : (<>
           <Stat label="Requests"><CountUp key={`r${win}`} to={s.requests} duration={0.8} separator="," /></Stat>
           <Stat label="Saved vs. always large" sub={`${fmtUsd(s.shadow_cost_usd)} spent, ${fmtUsd(s.baseline_cost_usd)} baseline`}>{s.saved_pct == null ? "–" : <CountUp key={`s${win}`} to={Math.abs(s.saved_pct)} decimals={1} prefix={s.saved_pct < 0 ? "+" : "−"} suffix="%" duration={0.8} />}</Stat>

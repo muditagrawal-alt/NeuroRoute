@@ -26,7 +26,8 @@ export function Providers() {
     <>
       <PageTitle title="Providers" sub="Models behind each tier, in failover order, with live quota and circuit state." />
       {health.error && <p role="alert" className="mb-4 text-sm text-danger">{health.error}</p>}
-      <Panel title="Tier ladder" bodyClass="">
+      <div data-tour="providers-ladder">
+        <Panel title="Tier ladder" bodyClass="">
         {!health.data ? <div className="grid gap-3 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5" />)}</div> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm">
             <thead><tr className="text-xs text-muted">{["Tier", "Model", "State", "Calls today", "Last minute", "Daily limit", "Last error"].map((h) => <th key={h} className="px-5 py-2.5 font-normal">{h}</th>)}</tr></thead>
@@ -45,7 +46,8 @@ export function Providers() {
             }))}</tbody>
           </table></div>
         )}
-      </Panel>
+        </Panel>
+      </div>
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Panel title="Experience memory">
           {!mem.data ? <Skeleton className="h-24" /> : !m ? <p className="text-sm text-muted">Memory is disabled on this deployment.</p> : (<>
@@ -150,7 +152,7 @@ export function Settings() {
             <div className="grid grid-cols-[9rem_1fr]"><dt className="text-muted">Hosted trial</dt><dd>{hasKeys ? "Bypassed (BYOK keys active)" : `${free.used} of ${free.limit} free hosted calls used (${free.remaining} left)`}</dd></div>
           )}
         </dl></Panel>
-        <div className="lg:col-span-2"><ByokCard variant="settings" /></div>
+        <div data-tour="settings-byok" className="lg:col-span-2"><ByokCard variant="settings" /></div>
         <Panel title="Appearance"><div className="flex items-center justify-between text-sm"><span>Dark theme</span><Switch on={theme === "dark"} onChange={toggle} label="Dark theme" /></div></Panel>
         <Panel title="Session"><div className="flex items-center justify-between text-sm"><span className="text-muted">Signing out ends this session on the server.</span><Button variant="secondary" size="sm" onClick={async () => { await logout(); nav("/"); }}>Sign out</Button></div></Panel>
       </div>

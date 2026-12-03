@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUp, ArrowUpRight, GithubLogo, List, Moon, Sun, X } from "@phosphor-icons/react";
+import { ArrowRight, ArrowUp, ArrowUpRight, Compass, GithubLogo, List, Moon, Sun, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
@@ -9,6 +9,7 @@ import { links } from "../lib/site";
 import { SmoothScroll, useScrollTo } from "../lib/smooth";
 import { useTheme } from "../lib/theme";
 import CatButton from "./cat/CatButton";
+import SiteTour, { siteTourSeen } from "./SiteTour";
 
 const NAV = [
   { to: "/#cap-title", label: "Platform" },
@@ -32,7 +33,7 @@ function HomeLink({ className = "" }: { className?: string }) {
 }
 
 /** A fixed bar that stays in view, narrows after scrolling, and highlights the hovered section link. */
-function Header() {
+function Header({ onTour }: { onTour: () => void }) {
   const { user } = useAuth();
   const { theme, toggle } = useTheme();
   const reduce = useReducedMotion();
@@ -58,7 +59,7 @@ function Header() {
         <div className="flex h-14 items-center justify-between gap-4 pl-4 pr-2">
           <div className="flex items-center gap-6">
             <HomeLink />
-            <nav aria-label="Main" className="hidden items-center md:flex" onMouseLeave={() => setHover(null)}>
+            <nav data-tour="site-nav" aria-label="Main" className="hidden items-center md:flex" onMouseLeave={() => setHover(null)}>
               {NAV.map((n) => (
                 <Link key={n.to} to={n.to} onMouseEnter={() => setHover(n.to)} onFocus={() => setHover(n.to)} onBlur={() => setHover(null)}
                   className={cx("relative px-3 py-2 text-sm transition-colors", hash === n.to.slice(1) || hover === n.to ? "text-fg" : "text-muted")}>
@@ -70,6 +71,11 @@ function Header() {
             </nav>
           </div>
           <div className="flex items-center gap-1.5">
+            <button type="button" onClick={onTour} aria-label="Take website tour" title="Take the guided tour"
+              className="press inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+              <Compass size={17} />
+              <span className="max-lg:hidden">Tour</span>
+            </button>
             <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
               className="press inline-flex size-10 items-center justify-center overflow-hidden rounded-md text-muted hover:bg-surface-2 hover:text-fg">
               <AnimatePresence mode="wait" initial={false}>
@@ -78,14 +84,16 @@ function Header() {
                 </motion.span>
               </AnimatePresence>
             </button>
-            {user ? (
-              <LinkButton to="/app" className="max-sm:hidden">Open console</LinkButton>
-            ) : (
-              <>
-                <LinkButton to="/login" variant="ghost" className="max-sm:hidden">Sign in</LinkButton>
-                <LinkButton to="/signup" className="max-sm:hidden">Start free</LinkButton>
-              </>
-            )}
+            <div data-tour="site-auth" className="flex items-center gap-1.5 max-sm:hidden">
+              {user ? (
+                <LinkButton to="/app">Open console</LinkButton>
+              ) : (
+                <>
+                  <LinkButton to="/login" variant="ghost">Sign in</LinkButton>
+                  <LinkButton to="/signup">Start free</LinkButton>
+                </>
+              )}
+            </div>
             <button type="button" className="press inline-flex size-10 items-center justify-center rounded-md text-fg hover:bg-surface-2 md:hidden"
               aria-expanded={open} aria-label="Menu" onClick={() => setOpen((v) => !v)}>
               {open ? <X size={20} /> : <List size={20} />}
@@ -116,7 +124,7 @@ function Header() {
 
 /** The page slides up off the footer, which waits underneath (desktop). Its columns rise in one by one and
  *  the mark redraws its route each time the footer comes into view. */
-function Footer() {
+function Footer({ onTour }: { onTour: () => void }) {
   const { profile } = useAuth();
   const reduce = useReducedMotion();
   const cols = [
@@ -154,10 +162,15 @@ function Footer() {
         <Container>
           <motion.div variants={rise} className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-5 text-sm text-muted">
             <p>&copy; {new Date().getFullYear()} NeuroRoute{profile && <span className="ml-3 font-mono text-xs">gateway online · {profile} profile</span>}</p>
-            <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="group inline-flex items-center gap-2 hover:text-fg">
-              <span className="link-wipe">Back to top</span>
-              <span className="relative inline-flex size-7 items-center justify-center overflow-hidden rounded-md border border-line-strong"><ArrowUp size={14} className="transition-transform duration-300 group-hover:-translate-y-6" /><ArrowUp size={14} className="absolute translate-y-6 text-accent-text transition-transform duration-300 group-hover:translate-y-0" /></span>
-            </button>
+            <div className="flex items-center gap-5">
+              <button type="button" onClick={onTour} className="inline-flex items-center gap-1.5 hover:text-fg">
+                <Compass size={15} className="text-accent-text" /> Website tour
+              </button>
+              <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="group inline-flex items-center gap-2 hover:text-fg">
+                <span className="link-wipe">Back to top</span>
+                <span className="relative inline-flex size-7 items-center justify-center overflow-hidden rounded-md border border-line-strong"><ArrowUp size={14} className="transition-transform duration-300 group-hover:-translate-y-6" /><ArrowUp size={14} className="absolute translate-y-6 text-accent-text transition-transform duration-300 group-hover:translate-y-0" /></span>
+              </button>
+            </div>
           </motion.div>
         </Container>
       </motion.div>
@@ -197,15 +210,25 @@ function ScrollToTop() {
 
 export default function MarketingLayout() {
   const { theme } = useTheme();
+  const { pathname } = useLocation();
+  const [tour, setTour] = useState(false);
+
+  useEffect(() => {
+    if (pathname !== "/" || siteTourSeen()) return;
+    const t = setTimeout(() => setTour(true), 1100);
+    return () => clearTimeout(t);
+  }, [pathname]);
+
   return (
     <SmoothScroll>
       <ScrollToTop />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink">Skip to content</a>
-      <Header />
+      <Header onTour={() => setTour(true)} />
       {/* The page sits above the footer and slides off it; pt-[76px] clears the floating bar. */}
       <main id="main" className="relative z-10 bg-bg pt-[76px]"><Outlet /></main>
-      <Footer />
+      <Footer onTour={() => setTour(true)} />
       <CatButton />
+      <SiteTour open={tour} onClose={() => setTour(false)} />
       <Toaster theme={theme} position="bottom-right" toastOptions={{ style: { borderRadius: 12, border: "1px solid var(--line-strong)", background: "var(--surface)", color: "var(--fg)", boxShadow: "none" } }} />
     </SmoothScroll>
   );

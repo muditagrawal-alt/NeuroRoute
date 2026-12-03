@@ -53,7 +53,7 @@ export default function Compare() {
         <textarea id="cmp-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="Ask anything"
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
           className="block w-full resize-y bg-transparent px-5 py-4 text-[15px] leading-relaxed outline-none placeholder:text-muted" />
-        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+        <div data-tour="cmp-bar" className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
           <span className="mr-1 text-sm text-muted">Columns</span>
           {OPTIONS.map((o) => {
             const on = picked.includes(o.id);

@@ -184,14 +184,16 @@ export default function Playground() {
       <PageTitle title="Playground" sub="Send a request and watch the pathway being built." />
         <div className="stagger grid min-w-0 gap-5">
           <Panel bodyClass="">
-            <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2.5">
-              {SAMPLES.map(([l, t]) => <button key={l} type="button" onClick={() => setPrompt(t)} className="press shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-line-strong hover:text-fg">{l}</button>)}
+            <div data-tour="pg-prompt">
+              <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2.5">
+                {SAMPLES.map(([l, t]) => <button key={l} type="button" onClick={() => setPrompt(t)} className="press shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-line-strong hover:text-fg">{l}</button>)}
+              </div>
+              <label htmlFor="prompt" className="sr-only">Prompt</label>
+              <textarea id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} placeholder="Ask anything"
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
+                className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-muted" />
             </div>
-            <label htmlFor="prompt" className="sr-only">Prompt</label>
-            <textarea id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} placeholder="Ask anything"
-              onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
-              className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-muted" />
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line px-4 py-3 text-sm">
+            <div data-tour="pg-controls" className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line px-4 py-3 text-sm">
               <Segmented label="Preset" value={preset} onChange={setPreset} items={PRESETS} />
               <label className="inline-flex items-center gap-2 text-muted">Quality floor
                 <input type="range" min={0} max={0.95} step={0.05} value={floor} onChange={(e) => setFloor(+e.target.value)} className="w-24 accent-[var(--accent)]" />
@@ -208,7 +210,7 @@ export default function Playground() {
                 <span className="inline-flex items-center gap-2"><img src={image} alt="Attached" className="h-8 rounded border border-line" /><button type="button" aria-label="Remove image" onClick={() => setImage(null)} className="text-muted hover:text-fg"><X size={14} /></button></span>
               ) : <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 text-muted hover:text-fg"><ImageIcon size={16} />Image</button>}
               <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="inline-flex items-center gap-1 text-muted hover:text-fg">More controls <CaretDown size={13} className={cx("transition-transform duration-200", more && "rotate-180")} /></button>
-              <div className="ml-auto flex gap-2">
+              <div data-tour="pg-actions" className="ml-auto flex gap-2">
                 <Button variant="secondary" onClick={plan} disabled={running || !prompt.trim()} title="Show the pathway the router would choose. No model is called.">Plan only <Path size={15} /></Button>
                 <Button onClick={run} disabled={running || !prompt.trim()}>{running ? "Running" : "Run"} <Play size={14} weight="fill" /></Button>
               </div>
@@ -230,14 +232,16 @@ export default function Playground() {
             </AnimatePresence>
           </Panel>
 
-          <Panel title="Pathway" action={summary ? <Tag tone={summary.terminated === "confident" || summary.terminated === "cache_hit" ? "ok" : "warn"}>{STOP_LABEL[summary.terminated] ?? summary.terminated}</Tag> : running ? <Tag tone="accent">running</Tag> : dry ? <Tag>plan only · no model called</Tag> : undefined}>
-            {error ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p role="alert" className="text-sm text-danger">{error}</p>
-                {needsByok && <Button size="sm" onClick={() => openFlash()}>Bring your own key</Button>}
-              </div>
-            ) : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
-          </Panel>
+          <div data-tour="pg-results">
+            <Panel title="Pathway" action={summary ? <Tag tone={summary.terminated === "confident" || summary.terminated === "cache_hit" ? "ok" : "warn"}>{STOP_LABEL[summary.terminated] ?? summary.terminated}</Tag> : running ? <Tag tone="accent">running</Tag> : dry ? <Tag>plan only · no model called</Tag> : undefined}>
+              {error ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p role="alert" className="text-sm text-danger">{error}</p>
+                  {needsByok && <Button size="sm" onClick={() => openFlash()}>Bring your own key</Button>}
+                </div>
+              ) : path ? <div className="overflow-x-auto"><PathwayGraph state={path} /></div> : <p className="text-sm text-muted">The pathway appears here as each step runs.</p>}
+            </Panel>
+          </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Panel title="Decision"><DecisionPanel d={decision} preset={preset} /></Panel>

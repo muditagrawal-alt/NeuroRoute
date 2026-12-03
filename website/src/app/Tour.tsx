@@ -1,107 +1,122 @@
-import { ArrowLeft, ArrowRight, X } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
-import { Button, LogoMark } from "../components/ui";
+import SpotlightTour, { type SpotlightStep } from "../components/SpotlightTour";
 
-interface TourStep { target?: string; title: string; body: string }
-const STEPS: TourStep[] = [
-  { title: "Welcome to NeuroRoute", body: "This console sits on top of your gateway. Here is a one-minute tour of where things are. You can leave at any point with Esc." },
-  { target: "nav-Playground", title: "Start in the Playground", body: "Send a request and watch the pathway being built step by step. \"Plan only\" shows the route the router would take without calling a model." },
-  { target: "nav-Compare", title: "See what each setting costs", body: "Compare sends one prompt through several routing settings at once and puts cost, latency and the answers side by side." },
-  { target: "nav-Traces", title: "Every decision is recorded", body: "Traces lists each request with the tier that answered, why the router stopped, and what it cost. Open one to see every step." },
-  { target: "nav-Knowledge", title: "Your documents", body: "Knowledge holds the documents the gateway retrieves from. Test a question to see which passages it would hand the model." },
-  { target: "nav-Providers", title: "What is behind each tier", body: "Providers shows the models in failover order, with live quota, and what the router has learned so far." },
-  { target: "nav-API keys", title: "Connect your application", body: "Create a key and point any OpenAI client at this gateway. That one line is the whole integration." },
-  { target: "search", title: "Jump anywhere", body: "Press ⌘K (Ctrl K on Windows) to search pages and run commands from the keyboard." },
-  { target: "logo", title: "Make room", body: "Click the logo to fold the sidebar down to icons, and again to bring it back. ⌘B does the same." },
-  { title: "You're set", body: "The quickest way to see it work is to run a request. You can replay this tour from the account menu." },
-];
 const DONE_KEY = "nr-tour-done";
-export const tourSeen = () => { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return true; } };
+export const tourSeen = () => {
+  try {
+    return localStorage.getItem(DONE_KEY) === "1";
+  } catch {
+    return true;
+  }
+};
 
-type Box = { top: number; left: number; width: number; height: number };
-const CARD_W = 360;
+const STEPS: SpotlightStep[] = [
+  {
+    route: "/app",
+    badge: "Workspace",
+    title: "Welcome to Your NeuroRoute Workspace",
+    body: "Let's take a quick interactive walkthrough of every tool in your console—from running your first smart route to inspecting traces, RAG knowledge, live provider quotas, API keys, and BYOK.",
+    hint: "Keyboard: ← / → to move · Esc to skip anytime",
+  },
+  {
+    route: "/app",
+    target: "overview-kpis",
+    badge: "Overview",
+    title: "Live Traffic, Savings & Confidence",
+    body: "These four metrics update live as requests stream through your gateway: request volume, dollar savings vs. always calling a large model, median/p95 latency, and escalation rate.",
+  },
+  {
+    route: "/app/playground",
+    target: "pg-prompt",
+    badge: "Playground",
+    title: "Start With Any Prompt or Built-In Sample",
+    body: "Pick a one-click sample (`Easy rewrite`, `Company docs`, `Maths`, `High-stakes`, `Reroute attack`) or type your own prompt to see how NeuroRoute classifies and routes it.",
+    hint: "Press ⌘/Ctrl + Enter inside the prompt box to run",
+  },
+  {
+    route: "/app/playground",
+    target: "pg-controls",
+    badge: "Routing Policy",
+    title: "Tune Presets, Quality Floors, Latency & Images",
+    body: "Switch presets (`eco`, `auto`, `quality`), drag the Quality floor bar, cap Latency SLA, toggle the verified-answer cache, attach images (`V` vision tier), or open More controls to force a tier or verifier.",
+  },
+  {
+    route: "/app/playground",
+    target: "pg-actions",
+    badge: "Plan vs Execute",
+    title: "Dry-Run With Plan Only, or Run Live",
+    body: "Click Plan only to preview the router's exact decision tree for $0 with zero model calls. Click Run to execute against live models and watch every node animate.",
+  },
+  {
+    route: "/app/playground",
+    target: "pg-results",
+    scroll: true,
+    badge: "Pathway & Feedback",
+    title: "Watch the Pathway Build & Teach the Router",
+    body: "Follow every step—RouteShield, RAG lookup, generation tier, verifier checks, and escalation—right here, then rate the answer (👍 / 👎) to reinforce future routing.",
+  },
+  {
+    route: "/app/compare",
+    target: "cmp-bar",
+    badge: "Compare",
+    title: "Compare Routing Policies Side by Side",
+    body: "Select 2 to 4 columns (`eco`, `auto`, `quality`, `always T0`, `always T2`) and click Run all to measure cost, latency, confidence, and answer quality on the exact same prompt.",
+  },
+  {
+    route: "/app/traces",
+    target: "traces-bar",
+    badge: "Traces",
+    title: "Audit Every Request Step by Step",
+    body: "Search prompts and filter by Tier, Risk, or Outcome. Click any row to inspect provider attempts, verifier scores, latency, and cost—or export matching traces to CSV.",
+  },
+  {
+    route: "/app/knowledge",
+    target: "knowledge-search",
+    badge: "Knowledge RAG",
+    title: "Test Retrieval Against Your Documents",
+    body: "Documents here are indexed into passages. Run a test query to inspect cosine similarity scores against the relevance threshold before models see any prompt.",
+  },
+  {
+    route: "/app/providers",
+    target: "providers-ladder",
+    badge: "Providers",
+    title: "Inspect Failover Ladders & Live Quotas",
+    body: "See every model behind tiers `T0`–`T3`, `V`, `J`, and `G` in failover order along with live RPM/daily quotas, circuit-breaker states, and experience-memory stats.",
+  },
+  {
+    route: "/app/keys",
+    target: "nav-API keys",
+    badge: "OpenAI SDK",
+    title: "Drop-In API Keys for Your Apps",
+    body: "Create an `nr_live_` bearer key and point any OpenAI Python or JS SDK (`base_url=<gateway>/v1`) at NeuroRoute. All SDK traffic automatically appears in this console.",
+  },
+  {
+    route: "/app/settings",
+    target: "settings-byok",
+    scroll: true,
+    badge: "5 Free Calls + BYOK",
+    title: "Free Hosted Trial & Bring Your Own Key (BYOK)",
+    body: "Accounts get 5 free hosted API calls. After 5 calls (or anytime proactively), click the TopBar counter or configure your own Groq, Gemini, or NVIDIA NIM keys here (`X-BYOK-*`) so requests use your own credits.",
+  },
+  {
+    target: "search",
+    badge: "Shortcuts",
+    title: "Jump Anywhere With ⌘K & Replay Anytime",
+    body: "Press ⌘K (Ctrl+K) to jump between tools, press ⌘B (or click the logo) to fold the sidebar, and click the Tour button in the TopBar whenever you want a refresher.",
+  },
+];
 
-/** A guided tour of the console: a spotlight moves between the real controls while a card explains each one.
- *  Steps whose control isn't on screen (the sidebar on a phone) are shown as a centred card. */
+/** Multi-page guided walkthrough of the NeuroRoute workspace and every tool inside it. */
 export default function Tour({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [i, setI] = useState(0);
-  const [box, setBox] = useState<Box | null>(null);
-  const reduce = useReducedMotion();
-  const nav = useNavigate();
-  const nextRef = useRef<HTMLButtonElement>(null);
-  const step = STEPS[i];
-  const last = i === STEPS.length - 1;
-
-  const finish = useCallback((go?: string) => {
-    try { localStorage.setItem(DONE_KEY, "1"); } catch { /* private window */ }
-    onClose(); setI(0);
-    if (go) nav(go);
-  }, [onClose, nav]);
-
-  const measure = useCallback(() => {
-    const el = step.target ? [...document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`)].find((e) => e.offsetParent !== null) : null;
-    if (!el) return setBox(null);
-    const r = el.getBoundingClientRect();
-    setBox({ top: r.top - 6, left: r.left - 6, width: r.width + 12, height: r.height + 12 });
-  }, [step.target]);
-
-  useLayoutEffect(() => { if (open) measure(); }, [open, measure]);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish();
-      else if (e.key === "ArrowRight") setI((v) => Math.min(v + 1, STEPS.length - 1));
-      else if (e.key === "ArrowLeft") setI((v) => Math.max(v - 1, 0));
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", measure);
-    const t = setInterval(measure, 400); // the sidebar may still be animating
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", measure); clearInterval(t); };
-  }, [open, finish, measure]);
-  useEffect(() => { if (open) nextRef.current?.focus(); }, [open, i]);
-
-  // Card position: beside the control when there is room, otherwise below it, otherwise centred.
-  const vw = typeof window === "undefined" ? 1200 : window.innerWidth, vh = typeof window === "undefined" ? 800 : window.innerHeight;
-  let pos: { top: number; left: number };
-  if (!box) pos = { top: Math.max(16, vh / 2 - 130), left: Math.max(12, vw / 2 - Math.min(CARD_W, vw - 24) / 2) };
-  else if (box.left + box.width + 16 + CARD_W < vw) pos = { top: Math.min(Math.max(12, box.top), vh - 260), left: box.left + box.width + 16 };
-  else pos = { top: Math.min(box.top + box.height + 14, vh - 260), left: Math.min(Math.max(12, box.left + box.width - CARD_W), vw - CARD_W - 12) };
-  const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 300, damping: 32 };
-
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div key="tour" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Console tour">
-          {/* The spotlight is a transparent box whose huge shadow darkens everything else. */}
-          <motion.div aria-hidden initial={false} transition={spring}
-            animate={box ? { ...box, borderRadius: 14 } : { top: vh / 2, left: vw / 2, width: 0, height: 0, borderRadius: 14 }}
-            className="absolute border border-accent shadow-[0_0_0_9999px_rgb(0_0_0/0.62)]" />
-          <motion.div initial={false} animate={pos} transition={spring} style={{ width: `min(${CARD_W}px, calc(100vw - 24px))` }} className="absolute rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_24px_60px_rgb(0_0_0/0.4)]">
-            <button type="button" onClick={() => finish()} aria-label="Close tour" className="press absolute right-3 top-3 inline-flex size-7 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"><X size={15} /></button>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={i} initial={reduce ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={reduce ? undefined : { opacity: 0, x: -12 }} transition={{ duration: 0.18 }}>
-                {i === 0 && <LogoMark size={36} className="mb-4" />}
-                <p className="text-xs text-muted">Step {i + 1} of {STEPS.length}</p>
-                <h2 className="mt-1 pr-6 text-lg font-semibold tracking-[-0.01em]">{step.title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
-              </motion.div>
-            </AnimatePresence>
-            <div className="mt-4 flex gap-1" aria-hidden>
-              {STEPS.map((_, k) => <motion.span key={k} animate={{ flexGrow: k === i ? 3 : 1, backgroundColor: k <= i ? "var(--accent)" : "var(--line-strong)" }} className="h-[3px] basis-0 rounded-full" />)}
-            </div>
-            <div className="mt-5 flex justify-end">
-              <div className="flex flex-wrap justify-end gap-2">
-                {i > 0 && <Button variant="ghost" size="sm" onClick={() => setI(i - 1)} aria-label="Previous step"><ArrowLeft size={14} /></Button>}
-                {i === 0 && <Button variant="ghost" size="sm" onClick={() => finish()}>Skip</Button>}
-                {last ? <Button ref={nextRef} size="sm" onClick={() => finish("/app/playground")}>Open the playground <ArrowRight size={14} weight="bold" /></Button>
-                  : <Button ref={nextRef} size="sm" onClick={() => setI(i + 1)}>{i === 0 ? "Show me around" : "Next"} <ArrowRight size={14} weight="bold" /></Button>}
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <SpotlightTour
+      open={open}
+      onClose={onClose}
+      steps={STEPS}
+      storageKey={DONE_KEY}
+      ariaLabel="Workspace tour"
+      startLabel="Start walkthrough"
+      finishLabel="Start in Playground"
+      finishTo="/app/playground"
+    />
   );
 }

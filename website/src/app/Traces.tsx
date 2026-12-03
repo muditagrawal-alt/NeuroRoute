@@ -74,7 +74,7 @@ export default function Traces() {
     <>
       <PageTitle title="Traces" sub="Every request, with the pathway it took and why." action={<div className="flex gap-2"><Button variant="secondary" size="sm" onClick={exportCsv}>Export CSV</Button><Button variant="secondary" size="sm" onClick={reload}>Refresh</Button></div>} />
       <Panel bodyClass="">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
+        <div data-tour="traces-bar" className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <div className="relative min-w-[220px] flex-1"><MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><label htmlFor="q" className="sr-only">Search prompts</label><Input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search prompts" className="h-9 pl-9" /></div>
           <Select label="Tier" value={tier} onChange={(v) => { setTier(v); setPage(0); }} options={[["", "any"], ["T0", "T0"], ["T1", "T1"], ["T2", "T2"], ["T3", "T3"], ["V", "V"]]} />
           <Select label="Risk" value={risk} onChange={(v) => { setRisk(v); setPage(0); }} options={[["", "any"], ["low", "low"], ["elevated", "elevated"], ["high", "high"], ["blocked", "blocked"]]} />
