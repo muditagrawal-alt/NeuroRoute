@@ -10,11 +10,14 @@ from app.core.auth import (
     DEMO_KEY_ID,
     AdminDep,
     ApiKeyDep,
+    NonDemoDep,
     client_ip,
     extract_byok_keys,
     hash_key,
     new_key,
+    request_ips,
     trace_scope,
+    validate_byok_value,
 )
 from app.core.config import REPO_DIR
 from app.db import repo
@@ -74,9 +77,14 @@ async def bench_latest(request: Request, profile: str | None = None, _: int | No
 
 
 @router.post("/v1/shadow/replay")
-async def shadow_replay(body: ShadowReplayRequest, request: Request, api_key_id: int | None = ApiKeyDep):
+async def shadow_replay(body: ShadowReplayRequest, request: Request, api_key_id: int | None = NonDemoDep):
     """Plan-only replay: compare adaptive shadow pricing with the fixed baseline without calling models."""
     services = request.app.state.services
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and principal.user is not None and not principal.is_admin and services.user_limiter:
+        if (wait := services.user_limiter.check(f"user:{principal.user.id}")) is not None:
+            raise HTTPException(429, "account rate limit reached; try again shortly",
+                                headers={"Retry-After": str(int(wait) + 1)})
     rows = []
     for index, item in enumerate(body.items):
         result = await services.orchestrator.preview(
@@ -116,7 +124,7 @@ async def shadow_replay(body: ShadowReplayRequest, request: Request, api_key_id:
 @router.get("/v1/traces")
 async def traces(request: Request, limit: int = 50, offset: int = 0, tier: str | None = None,
                  terminated: str | None = None, risk: str | None = None, q: str | None = None,
-                 user_id: int | None = None, _: int | None = ApiKeyDep):
+                 user_id: int | None = None, _: int | None = NonDemoDep):
     scope = await trace_scope(request)
     if user_id is not None and scope is None:  # admins can narrow the list to one account
         scope = await repo.key_ids_of(request.app.state.services.persistence, user_id)
@@ -127,7 +135,7 @@ async def traces(request: Request, limit: int = 50, offset: int = 0, tier: str |
 
 
 @router.get("/v1/traces/{trace_id}")
-async def trace_detail(trace_id: str, request: Request, _: int | None = ApiKeyDep):
+async def trace_detail(trace_id: str, request: Request, _: int | None = NonDemoDep):
     row = await repo.get_trace(request.app.state.services.persistence, trace_id, await trace_scope(request))
     if row is None:
         raise HTTPException(404, "trace not found")
@@ -145,9 +153,14 @@ async def stats_timeseries(request: Request, window: str = "24h", _: int | None 
 
 
 @router.get("/v1/stats/stream")
-async def stats_stream(request: Request, _: int | None = ApiKeyDep):
-    bus = request.app.state.services.events
+async def stats_stream(request: Request, _: int | None = NonDemoDep):
+    services = request.app.state.services
+    if services.active_sse_connections >= services.max_sse_connections:
+        raise HTTPException(503, "live stream connection limit reached; retry shortly",
+                            headers={"Retry-After": "5"})
+    bus = services.events
     scope = await trace_scope(request)  # callers only receive events for requests they own
+    services.active_sse_connections += 1
     queue = bus.subscribe()
 
     async def gen():
@@ -161,6 +174,7 @@ async def stats_stream(request: Request, _: int | None = ApiKeyDep):
                 except TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
+            services.active_sse_connections = max(0, services.active_sse_connections - 1)
             bus.unsubscribe(queue)
 
     return StreamingResponse(gen(), media_type="text/event-stream")
@@ -187,7 +201,7 @@ async def feedback(body: FeedbackRequest, request: Request, api_key_id: int | No
 
 
 @router.get("/v1/providers/health")
-async def providers_health(request: Request, _: int | None = ApiKeyDep):
+async def providers_health(request: Request, _: int | None = NonDemoDep):
     s = request.app.state.services
     tiers = {t: [{"model": m.key, "available": s.quota.available(m), "rpm": m.rpm, "rpd": m.rpd}
                  for m in s.registry.candidates(t)] for t in s.registry.tiers}
@@ -206,10 +220,18 @@ def _nvidia_probe_model(services) -> str:
 async def verify_byok(request: Request, body: ByokVerifyRequest | None = None, _: int | None = ApiKeyDep):
     """Validate user-supplied BYOK keys against each provider without modifying server state."""
     services = request.app.state.services
+    ip, raw_peer = request_ips(request)
+    if services.byok_verify_limiter:
+        if (wait := services.byok_verify_limiter.check(f"verify:{ip}")) is not None:
+            raise HTTPException(429, "too many key verification checks; try again in a minute",
+                                headers={"Retry-After": str(int(wait) + 1)})
+        if raw_peer != ip and (p_wait := services.byok_verify_limiter.check(f"verify:peer:{raw_peer}")) is not None:
+            raise HTTPException(429, "too many key verification checks; try again in a minute",
+                                headers={"Retry-After": str(int(p_wait) + 1)})
     keys = extract_byok_keys(request)
     if body is not None:
         for provider in ("groq", "gemini", "nvidia"):
-            val = (getattr(body, provider) or "").strip()
+            val = validate_byok_value(provider, getattr(body, provider) or "")
             if val:
                 keys[provider] = val
     if not keys:

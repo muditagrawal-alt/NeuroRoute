@@ -34,7 +34,9 @@ Create .env from [.env.example](../.env.example). Keep provider credentials and 
 | NR_LOAD_SAMPLE_DOCS | Opt in to bundled demo policies. Defaults to false in production and true in development. |
 | NR_REDIS_URL | Optional Redis Pub/Sub for event fan-out and per-key memory invalidation across replicas. |
 | FORWARDED_ALLOW_IPS | Trusted reverse-proxy addresses or CIDRs. Defaults to local/private networks; set the exact proxy range when it runs elsewhere. Never use * on a publicly reachable container. |
-| ADMIN_TOKEN | Optional headless token for POST /admin/keys. The console uses the owner session instead. |
+| NR_TRUST_VERCEL_HEADERS, NR_PROXY_SHARED_SECRET | Controls trusting `X-Vercel-Forwarded-For` from edge proxies. When `NR_PROXY_SHARED_SECRET` is set, callers must present matching `X-NR-Proxy-Secret`; otherwise an unspoofable raw-peer rate limiter backs up `DemoLimiter`. |
+| NR_MAX_CONCURRENT_INFERENCE, NR_MAX_SSE_CONNECTIONS | Admission-control limits (`64` concurrent model executions, `200` concurrent SSE trace streams) returning `503 Retry-After` under traffic saturation instead of memory exhaustion. |
+| ADMIN_TOKEN | Optional headless token for POST /admin/keys (must be >= 12 chars in production). The console uses the owner session instead. |
 | PUBLIC_DEMO_KEY | Optional shared key for the public demo. It enables unauthenticated usage and should be paired with conservative demo limits. |
 | CORS_ORIGINS | Comma-separated origins for browser clients hosted on a different origin. Same-origin console calls do not require CORS. |
 

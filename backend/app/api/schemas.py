@@ -8,8 +8,8 @@ from app.routing.policy import RouteOptions
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    model: str = "neuroroute/auto"
-    messages: list[dict[str, Any]] = Field(min_length=1)
+    model: str = Field("neuroroute/auto", max_length=128)
+    messages: list[dict[str, Any]] = Field(min_length=1, max_length=256)
     temperature: float | None = Field(None, ge=0, le=2)
     max_tokens: int | None = Field(None, ge=1, le=16384)
     max_completion_tokens: int | None = Field(None, ge=1, le=16384)
@@ -31,15 +31,15 @@ class ChatRequest(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    trace_id: str
+    trace_id: str = Field(min_length=1, max_length=64)
     rating: int | None = Field(None, ge=-1, le=1)
     correct: bool | None = None
 
 
 class ShadowReplayItem(BaseModel):
     id: str | None = Field(None, max_length=100)
-    messages: list[dict[str, Any]] = Field(min_length=1)
-    model: str = "neuroroute/auto"
+    messages: list[dict[str, Any]] = Field(min_length=1, max_length=128)
+    model: str = Field("neuroroute/auto", max_length=128)
     neuroroute: RouteOptions | None = None
     expected_output_tokens: int = Field(256, ge=1, le=8192)
 

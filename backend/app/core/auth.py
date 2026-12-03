@@ -20,6 +20,7 @@ from sqlalchemy import delete, select
 
 from app.core.config import DEFAULT_ADMIN_TOKEN
 from app.core.passwords import hash_password, verify_password
+from app.core.security import resolve_ips
 from app.db.catalyst import CatalystStore
 from app.db.models import ApiKey, SessionRow, User
 
@@ -285,13 +286,22 @@ async def ensure_admin(services) -> str | None:
 async def require_admin(request: Request, x_admin_token: str = Header(default="")) -> None:
     settings = request.app.state.services.settings
     expected = settings.admin_token
-    if settings.production and expected == DEFAULT_ADMIN_TOKEN:
-        raise HTTPException(403, "admin endpoints are disabled until ADMIN_TOKEN is set")
+    weak = expected in ("", DEFAULT_ADMIN_TOKEN, "admin", "secret", "password", "12345678") or len(expected) < 12
+    if settings.production and weak:
+        raise HTTPException(403, "admin endpoints are disabled until a strong ADMIN_TOKEN is set")
     if not x_admin_token or not hmac.compare_digest(x_admin_token, expected):
         raise HTTPException(403, "admin token required")
 
 
+async def require_non_demo_api_key(request: Request, key_id: int | None = Depends(require_api_key)) -> int | None:
+    """Block the anonymous public demo key from private telemetry, knowledge, and replay routes."""
+    if getattr(request.state, "demo", False):
+        raise HTTPException(403, "sign in or use a personal API key to access this endpoint")
+    return key_id
+
+
 ApiKeyDep = Depends(require_api_key)
+NonDemoDep = Depends(require_non_demo_api_key)
 UserDep = Depends(require_user)
 AdminUserDep = Depends(require_admin_user)
 AdminDep = Depends(require_admin)
@@ -303,22 +313,38 @@ BYOK_HEADERS: dict[str, str] = {
 }
 
 
+def validate_byok_value(provider: str, raw: str) -> str:
+    """Reject malformed or header-injection (CRLF/control-char) BYOK API keys."""
+    val = raw.strip()
+    if not val:
+        return ""
+    if len(val) > 256 or any(ord(ch) < 33 or ord(ch) == 127 for ch in val):
+        raise HTTPException(400, f"invalid {provider} API key format")
+    return val
+
+
 def extract_byok_keys(request: Request) -> dict[str, str]:
     """Read optional user-supplied provider API keys from request headers (never persisted)."""
     keys: dict[str, str] = {}
     for provider, header in BYOK_HEADERS.items():
-        val = (request.headers.get(header) or "").strip()
+        val = validate_byok_value(provider, request.headers.get(header) or "")
         if val:
             keys[provider] = val
     return keys
 
 
+def request_ips(request: Request) -> tuple[str, str]:
+    """Return `(client_ip, raw_peer_ip)` via trusted proxy validation."""
+    services = getattr(request.app.state, "services", None)
+    settings = getattr(services, "settings", None)
+    return resolve_ips(request, settings)
+
+
 def client_ip(request: Request) -> str:
-    """Resolve visitor IP behind Vercel proxy -> Caddy -> Uvicorn."""
-    for header in ("x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip"):
-        raw = (request.headers.get(header) or "").strip()
-        if raw:
-            first = raw.split(",")[0].strip()
-            if first:
-                return first
-    return request.client.host if request.client else "unknown"
+    """Resolve verified client IP behind Vercel proxy -> Caddy -> Uvicorn."""
+    return request_ips(request)[0]
+
+
+def peer_ip(request: Request) -> str:
+    """Resolve the direct unspoofable peer IP used to prevent header-rotation abuse."""
+    return request_ips(request)[1]

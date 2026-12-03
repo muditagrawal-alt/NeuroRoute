@@ -11,7 +11,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.core.auth import AdminUserDep, ApiKeyDep
+from app.core.auth import AdminUserDep, NonDemoDep
 from app.db.catalyst import CatalystStore
 from app.db.models import User
 
@@ -37,7 +37,7 @@ def _filename(name: str) -> str:
 
 
 @router.get("")
-async def documents(request: Request, _: int | None = ApiKeyDep):
+async def documents(request: Request, _: int | None = NonDemoDep):
     s = request.app.state.services
     rows = s.retriever.sources()
     return {"data": rows, "chunks": sum(r["chunks"] for r in rows), "embedder": s.retriever.embedder.name,
@@ -45,7 +45,7 @@ async def documents(request: Request, _: int | None = ApiKeyDep):
 
 
 @router.post("/search")
-async def search(body: Query, request: Request, _: int | None = ApiKeyDep):
+async def search(body: Query, request: Request, _: int | None = NonDemoDep):
     """What retrieval would hand the model for this question, with similarity scores."""
     s = request.app.state.services
     hits = await asyncio.to_thread(s.retriever.search, body.query, body.k)

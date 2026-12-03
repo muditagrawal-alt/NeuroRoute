@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     admin_token: str = DEFAULT_ADMIN_TOKEN
     dev_api_key: str = DEFAULT_DEV_KEY
     cors_origins: str = "*"
+    forwarded_allow_ips: str = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    nr_trust_vercel_headers: bool = True
+    nr_proxy_shared_secret: str = ""
+    nr_max_concurrent_inference: int = 64
+    nr_max_sse_connections: int = 200
 
     # Deployment. In production the default dev key and admin token are refused, so a public URL
     # can't be used with the well-known local defaults.

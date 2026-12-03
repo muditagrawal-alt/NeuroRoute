@@ -14,6 +14,7 @@ import openai
 
 from app.core.config import Settings
 from app.core.messages import Message, all_text, estimate_tokens
+from app.core.security import redact_secrets
 from app.providers.quota import QuotaManager
 from app.providers.registry import ModelRef, Registry, model_family
 
@@ -138,7 +139,14 @@ class ProviderPool:
             )
             self._byok_clients[cache_key] = client
             if len(self._byok_clients) > 256:
-                self._byok_clients.popitem(last=False)
+                _, evicted = self._byok_clients.popitem(last=False)
+                close_coro = getattr(evicted, "close", None)
+                if callable(close_coro):
+                    import asyncio
+                    try:
+                        asyncio.get_running_loop().create_task(close_coro())
+                    except RuntimeError:
+                        pass
             return client
         if provider not in self._clients:
             cfg = self.registry.providers[provider]
@@ -161,9 +169,9 @@ class ProviderPool:
                 retry_after = float(e.response.headers.get("retry-after", "") or 0) or None
             except (ValueError, AttributeError):
                 pass
-            raise ProviderError(e.status_code, str(e), retry_after) from e
+            raise ProviderError(e.status_code, redact_secrets(str(e)), retry_after) from e
         except (openai.APITimeoutError, openai.APIConnectionError) as e:
-            raise ProviderError(0, str(e)) from e
+            raise ProviderError(0, redact_secrets(str(e))) from e
         completion = raw.parse()
         choice = completion.choices[0]
         usage = completion.usage
@@ -210,9 +218,9 @@ class ProviderPool:
                 retry_after = float(e.response.headers.get("retry-after", "") or 0) or None
             except (ValueError, AttributeError):
                 pass
-            raise ProviderError(e.status_code, str(e), retry_after) from e
+            raise ProviderError(e.status_code, redact_secrets(str(e)), retry_after) from e
         except (openai.APITimeoutError, openai.APIConnectionError) as e:
-            raise ProviderError(0, str(e)) from e
+            raise ProviderError(0, redact_secrets(str(e))) from e
 
     async def stream_complete(self, tier: str, messages: list[Message],
                               on_chunk: Callable[[str], Awaitable[None]], *,

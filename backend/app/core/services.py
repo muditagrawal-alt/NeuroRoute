@@ -1,7 +1,8 @@
 """Builds and holds the long-lived components (one instance per app)."""
 
+import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.cache.semantic_cache import AnswerCache
 from app.core.config import DEFAULT_ADMIN_TOKEN, Settings
@@ -41,6 +42,11 @@ class Services:
     user_limiter: KeyedLimiter | None = None  # per-account request limits
     auth_limiter: KeyedLimiter | None = None  # sign-in / sign-up attempts per IP
     free_calls: FreeCallTracker | None = None  # 5-call hosted cap before BYOK
+    peer_limiter: KeyedLimiter | None = None  # unspoofable raw-peer backstop against header rotation
+    byok_verify_limiter: KeyedLimiter | None = None  # throttle outbound BYOK provider probes
+    inference_sem: asyncio.Semaphore | None = None  # cap simultaneous LLM executions under traffic spikes
+    max_sse_connections: int = 200
+    active_sse_connections: int = field(default=0, init=False)
 
     @property
     def persistence(self):
@@ -88,13 +94,17 @@ def build_services(settings: Settings, caller: Caller | None = None, embedder=No
     if settings.production:
         if settings.dev_api_key:
             log.info("production: development API key authentication is disabled")
-        if settings.admin_token == DEFAULT_ADMIN_TOKEN:
-            log.warning("production: ADMIN_TOKEN is not set, so admin endpoints are disabled")
+        if settings.admin_token == DEFAULT_ADMIN_TOKEN or len(settings.admin_token) < 12:
+            log.warning("production: strong ADMIN_TOKEN is not set, so admin endpoints are disabled")
     return Services(settings, registry, quota, pool, pricing, retriever, orchestrator, events,
                     engine, sessionmaker, storage, memory, cache, demo,
                     KeyedLimiter(settings.user_rpm, settings.user_daily_cap),
                     KeyedLimiter(10, window_s=300),
-                    FreeCallTracker(settings.free_calls_limit))
+                    FreeCallTracker(settings.free_calls_limit),
+                    KeyedLimiter(max(settings.demo_rpm_per_ip * 5, 30), max(settings.demo_daily_cap, 300)),
+                    KeyedLimiter(10, per_day=120, window_s=60),
+                    asyncio.Semaphore(max(1, settings.nr_max_concurrent_inference)),
+                    max(1, settings.nr_max_sse_connections))
 
 
 async def attach_memory_persistence(services: Services) -> int:

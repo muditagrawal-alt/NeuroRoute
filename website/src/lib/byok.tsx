@@ -51,7 +51,8 @@ export const BYOK_PROVIDERS: {
 function sanitizeKeys(input: ByokKeys): ByokKeys {
   const out: ByokKeys = {};
   for (const p of BYOK_PROVIDERS) {
-    const val = (input[p.id] ?? "").trim();
+    // Strip whitespace and ASCII control characters so headers cannot carry CR/LF sequences.
+    const val = (input[p.id] ?? "").replace(/[\u0000-\u0020\u007f]/g, "").slice(0, 256);
     if (val) out[p.id] = val;
   }
   return out;

@@ -1,5 +1,6 @@
 from urllib.parse import parse_qsl, urlencode
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from app.db.models import Base
@@ -25,9 +26,31 @@ def normalize_db_url(url: str) -> tuple[str, dict]:
     return url, connect_args
 
 
+def _configure_sqlite_connection(dbapi_conn, _conn_record) -> None:
+    """Tune SQLite for concurrent web traffic: WAL allows parallel readers + writers without locking."""
+    cur = dbapi_conn.cursor()
+    try:
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.execute("PRAGMA busy_timeout=15000")
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.execute("PRAGMA cache_size=-32000")
+        cur.execute("PRAGMA temp_store=MEMORY")
+    finally:
+        cur.close()
+
+
 def make_engine(url: str) -> AsyncEngine:
     url, connect_args = normalize_db_url(url)
-    return create_async_engine(url, pool_pre_ping=True, connect_args=connect_args)
+    kwargs: dict = {"pool_pre_ping": True}
+    if url.startswith("sqlite"):
+        connect_args.setdefault("timeout", 15)
+        engine = create_async_engine(url, connect_args=connect_args, **kwargs)
+        event.listen(engine.sync_engine, "connect", _configure_sqlite_connection)
+        return engine
+    if url.startswith("postgresql+asyncpg://"):
+        kwargs.update({"pool_size": 20, "max_overflow": 30, "pool_recycle": 1800, "pool_timeout": 15})
+    return create_async_engine(url, connect_args=connect_args, **kwargs)
 
 
 # Columns added after the first release. create_all() never alters an existing table, so databases created

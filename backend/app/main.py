@@ -1,10 +1,10 @@
 import asyncio
 import logging
-import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -13,6 +13,7 @@ from starlette.requests import Request
 from app.api import accounts, admin, chat, knowledge, platform
 from app.core.auth import ensure_admin
 from app.core.config import Settings, get_settings
+from app.core.security import RequestSizeLimitMiddleware, SecurityHeadersMiddleware, redact_secrets
 from app.core.services import attach_memory_persistence, build_services
 from app.db.session import init_db
 
@@ -37,18 +38,24 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 class _MaskApiKeys(logging.Filter):
-    """The dashboard's live-event stream passes its key as `?api_key=` (EventSource can't set headers);
-    keep keys out of access logs."""
-
-    _pat = re.compile(r"(api_key=)[^&\s\"]+")
+    """Keep `?api_key=`, Bearer tokens, and provider secrets out of server logs."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_secrets(record.msg)
         if record.args:
-            record.args = tuple(self._pat.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+            if isinstance(record.args, dict):
+                record.args = {
+                    k: redact_secrets(v) if isinstance(v, str) else v for k, v in record.args.items()
+                }
+            else:
+                record.args = tuple(redact_secrets(a) if isinstance(a, str) else a for a in record.args)
         return True
 
 
-logging.getLogger("uvicorn.access").addFilter(_MaskApiKeys())
+_log_mask = _MaskApiKeys()
+logging.getLogger("uvicorn.access").addFilter(_log_mask)
+logging.getLogger().addFilter(_log_mask)
 
 
 class CatalystRequestContextMiddleware:
@@ -159,11 +166,23 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
 
     app = FastAPI(title="NeuroRoute", version="0.1.0", lifespan=lifespan,
                   description="Self-optimizing AI inference gateway (OpenAI-compatible).")
+    raw_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    cors_allow_origins = [] if (settings.production and raw_origins == ["*"]) else raw_origins
+
+    app.add_middleware(CatalystRequestContextMiddleware, settings=settings)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=cors_allow_origins,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Admin-Token",
+            "X-BYOK-Groq",
+            "X-BYOK-Gemini",
+            "X-BYOK-Nvidia",
+        ],
         expose_headers=[
             "x-neuroroute-trace-id",
             "x-neuroroute-byok",
@@ -172,7 +191,8 @@ def create_app(settings: Settings | None = None, **service_overrides) -> FastAPI
             "x-neuroroute-free-remaining",
         ],
     )
-    app.add_middleware(CatalystRequestContextMiddleware, settings=settings)
+    app.add_middleware(RequestSizeLimitMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(chat.router)
     app.include_router(platform.router)

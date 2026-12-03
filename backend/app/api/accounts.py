@@ -14,14 +14,15 @@ from app.core.auth import (
     CONSOLE_KEY_NAME,
     SESSION_COOKIE,
     UserDep,
-    client_ip,
     console_key_id,
     create_api_key,
     create_session,
     hash_key,
+    request_ips,
     session_user,
 )
 from app.core.passwords import hash_password, verify_password
+from app.core.security import is_trusted_proxy
 from app.db.models import ApiKey, SessionRow, User
 from app.db.repo import get_setting, iso_utc
 
@@ -72,11 +73,16 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 
 
 def _throttle(request: Request, what: str) -> None:
-    ip = client_ip(request)
-    wait = request.app.state.services.auth_limiter.check(f"{what}:{ip}")
+    services = request.app.state.services
+    ip, raw_peer = request_ips(request)
+    wait = services.auth_limiter.check(f"{what}:{ip}")
     if wait is not None:
         raise HTTPException(429, "too many attempts; try again in a few minutes",
                             headers={"Retry-After": str(int(wait) + 1)})
+    if raw_peer != ip and not is_trusted_proxy(raw_peer, services.settings.forwarded_allow_ips):
+        if services.peer_limiter and (p_wait := services.peer_limiter.check(f"{what}:peer:{raw_peer}")) is not None:
+            raise HTTPException(429, "too many attempts; try again in a few minutes",
+                                headers={"Retry-After": str(int(p_wait) + 1)})
 
 
 @router.post("/auth/signup", status_code=201)
@@ -172,6 +178,7 @@ async def logout(request: Request, response: Response):
                 await s.execute(delete(SessionRow).where(SessionRow.token_hash == hash_key(cookie)))
                 await s.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.headers["Clear-Site-Data"] = '"cookies", "cache"'
     return {"ok": True}
 
 
@@ -223,6 +230,9 @@ async def create_key(body: KeyRequest, request: Request, user: User = UserDep):
     if not name or name == CONSOLE_KEY_NAME:
         raise HTTPException(422, "choose a different name")
     services = request.app.state.services
+    if services.auth_limiter and (wait := services.auth_limiter.check(f"keycreate:{user.id}")) is not None:
+        raise HTTPException(429, "too many key creation requests; try again shortly",
+                            headers={"Retry-After": str(int(wait) + 1)})
     if services.storage is not None:
         n = await services.storage.count_active_keys(user.id)
         if n >= MAX_KEYS:

@@ -8,6 +8,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
+from app.core.security import redact_secrets
 from app.providers.registry import ModelRef
 
 DAY_S = 86_400
@@ -80,7 +81,7 @@ class QuotaManager:
 
     def on_failure(self, ref: ModelRef, status: int, message: str = "", retry_after: float | None = None) -> None:
         st = self._get(ref)
-        st.last_error = f"{status}: {message[:200]}"
+        st.last_error = f"{status}: {redact_secrets(message)[:200]}"
         if status == 429:
             st.open_until = self._clock() + (retry_after if retry_after and retry_after > 0 else 60)
             return

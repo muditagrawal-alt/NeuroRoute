@@ -35,6 +35,7 @@ async def save_trace(sessionmaker, trace: Trace, api_key_id: int | None) -> None
             tokens_out=d["tokens_out"], shadow_cost_usd=trace.shadow_cost_usd,
             baseline_cost_usd=trace.baseline_cost_usd, providers=d["providers"], error=trace.error,
         ))
+        await s.flush()
         for i, st in enumerate(trace.steps):
             s.add(StepRow(trace_id=trace.id, seq=i, attempt=st.attempt, kind=st.kind, tier=st.tier,
                           provider=st.provider, model=st.model, latency_ms=st.latency_ms,
