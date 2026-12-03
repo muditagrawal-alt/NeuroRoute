@@ -10,12 +10,13 @@ Dynamically compiles a custom model, retrieval, verification, and safety executi
   <a href="https://129.146.16.224.nip.io/docs"><img src="https://img.shields.io/badge/API_Gateway-Swagger_%2Fdocs-18181B?style=for-the-badge" alt="API Gateway Docs" /></a>
   <a href="https://neuroroute-navy.vercel.app/benchmarks"><img src="https://img.shields.io/badge/Cloud_Accuracy-96.0%25_(+14_pts)-16A34A?style=for-the-badge" alt="96% Cloud Accuracy" /></a>
   <a href="https://neuroroute-navy.vercel.app/benchmarks"><img src="https://img.shields.io/badge/Cost_vs_Large--Tier--76.8%25-2563EB?style=for-the-badge" alt="-76.8% Cost vs Fixed T2" /></a>
-  <a href="#demo-video--live-walkthrough"><img src="https://img.shields.io/badge/Demo_Video-Subtitled_MP4-E11D48?style=for-the-badge" alt="Demo Video" /></a>
+  <a href="#working-demonstration--video-walkthrough"><img src="https://img.shields.io/badge/Demo_Video-Subtitled_MP4-E11D48?style=for-the-badge" alt="Demo Video" /></a>
 </p>
 
 <p>
   <a href="https://neuroroute-navy.vercel.app"><strong>Try Live App →</strong></a> ·
   <a href="docs/media/neuroroute-demo.mp4"><strong>Watch Pitch Demo →</strong></a> ·
+  <a href="docs/SUBMISSION.md"><strong>Submission Brief →</strong></a> ·
   <a href="https://neuroroute-navy.vercel.app/benchmarks"><strong>Benchmarks →</strong></a> ·
   <a href="https://neuroroute-navy.vercel.app/developers"><strong>SDK Quickstart →</strong></a> ·
   <a href="docs/TECHNICAL_DESIGN.md"><strong>Technical Design →</strong></a>
@@ -29,14 +30,51 @@ Dynamically compiles a custom model, retrieval, verification, and safety executi
 
 Most LLM gateways stop at static routing or fallbacks: every prompt either hits a single oversized frontier model (`Input → Large Model → Output`), or pays only to pick a single model tier with zero tool orchestration, verification, or stopping criteria.
 
-**NeuroRoute** replaces static inference pipelines with a **6-stage adaptive execution planner and runtime** behind a drop-in OpenAI-compatible endpoint (`/v1/chat/completions`):
+**NeuroRoute** solves this with a **6-stage adaptive inference planner and runtime** behind a drop-in OpenAI-compatible gateway (`/v1/chat/completions`), compiling a custom computational graph of models, retrieval, deterministic checks, verification, and escalation for every prompt. *(Full hackathon submission summary: [`docs/SUBMISSION.md`](docs/SUBMISSION.md).)*
 
-1. **Pre-flight Guard & Prompt Injection Defense** — Screens inputs with **RouteShield** (prompt-injection / cost-inflation defense) and high-risk domain classification, routing safety-sensitive queries through a dedicated guard tier (`G`) and mandatory cross-family verification.
-2. **Online Complexity & Calibration Estimation** — Estimates per-tier success probability `P(correct | prompt, tier)` across tiers `T0`–`T3` by combining lexical/structural complexity features with tenant-isolated online experience memory (logistic regression + kNN + feedback bandit).
-3. **Dynamic DAG Plan Synthesis** — Compiles a request-specific `ExecutionPlan` deciding generation tier (`T0` small, `T1` medium, `T2` large, `T3` high-reasoning, `V` vision), conditional Vector **RAG** threshold retrieval, conditional live **Web Search**, deterministic arithmetic audit (`arith_check`), self-consistency sampling, and whether cross-family verifier `J` should run.
-4. **Provider-Diverse Execution & Failover Ladders** — Executes each node across **Groq**, **Google Gemini**, and **NVIDIA NIM** (or local **Ollama**) with live rate-limit tracking, circuit breakers, streaming SSE events, and zero-same-family bias between generators (`gpt-oss` / `qwen3.8` / `Nemotron`) and the verifier (`gemini-3.5-flash-lite` / `gemini-3-flash-preview`).
-5. **Value-of-Computation (`VoC`) Confidence & Escalation** — Evaluates post-generation confidence and escalates (`T0 → T1 → T2`, or injects RAG/repair) **only when expected accuracy gain minus cost beats the threshold**: `(p_next - confidence) - λ · cost > 0`.
-6. **Multi-Tenant Cost Protection & BYOK (`X-BYOK-*`)** — Gives hosted visitors and member accounts **5 free hosted API calls** before automatically surfacing a Bring Your Own Key (BYOK) card (`X-BYOK-Groq`, `X-BYOK-Gemini`, `X-BYOK-Nvidia`) verified server-side and persisted locally in browser `localStorage` without ever mutating host provider quotas.
+### Problem Being Addressed
+- **Static pipeline waste (`Input → Fixed Large Model → Output`)**: Trivial classification or rewrite prompts pay large-model latency and token spend (`$0.001529` per correct answer on `fixed-T2` vs `$0.000088` on `fixed-T0`).
+- **Unverified failures on hard & grounded queries**: Calling even a large general-purpose model blindly hits only `82.0%` overall accuracy across our 110-task benchmark (`25%` on internal-knowledge RAG and `0.0%` high-risk verification compliance).
+- **Gaps in model-only routers & naive cascades**: Embedding/kNN routers (`baseline-knn-router`, `87.0%`) stop after picking one tier without RAG gating, arithmetic validation, or confidence escalation; sequential cascades (`baseline-cascade`, `88.0%`) waste `2230.5 ms` p50 (`21.0%` escalations) before catching uncertainty and still fail risk checks (`0.0%`).
+
+### Target Users & Stakeholders
+- **AI Application Developers & Engineering Teams**: Need one-line OpenAI SDK adoption with policy presets (`neuroroute/eco`, `neuroroute/auto`, `neuroroute/quality`), cost/latency SLAs (`quality_floor`, `max_latency_ms`, `max_cost_usd`), and `$0` dry-run DAG inspection.
+- **Platform, Infrastructure & FinOps Teams**: Need automated failover ladders across **Groq**, **Google Gemini**, **NVIDIA NIM**, and **Ollama**, live RPM/RPD/TPM quota tracking, semantic answer caching, and hosted credit protection (`5` free calls → BYOK).
+- **Trust, Safety & Compliance Reviewers**: Require prompt-injection resistance (**RouteShield**), dedicated Safety Guard (`G`) + cross-family verifier (`J`), `100%` risk compliance, and per-step auditable logs (`/v1/traces`).
+- **First-Time Builders & Evaluators**: Benefit from zero-signup sandbox testing (*Try it now*), a workspace-scoped **13-step interactive onboarding tour** (`/app`), and side-by-side policy benchmarking (`Compare`).
+
+### Proposed Solution & Key Features
+
+NeuroRoute dynamically synthesizes and executes an adaptive pathway for every input across **7 specialized model roles** (`T0`, `T1`, `T2`, `T3`, `V`, `J`, `G` in [`backend/config/models.yaml`](backend/config/models.yaml)) and deterministic tools:
+
+1. **Pre-Flight Guard & Prompt Injection Defense (`RouteShield`)** — Strips tier-forcing prompt attacks (`backend/app/routing/shield.py`) before complexity estimation and enforces Safety Guard (`G`) + mandatory cross-family verification on high-risk inputs (`risk.py`).
+2. **Hybrid Complexity & Online Experience Estimator** — Predicts `P(correct | prompt, tier)` for `T0`–`T3` using structural/lexical features (`features.py`) blended with tenant-isolated online memory (`memory.py`: logistic regression, kNN, and feedback bandit).
+3. **Dynamic DAG Plan Synthesis (`ExecutionPlan`)** — Compiles a request-specific `PlanNode[]` graph (`planner.py`) gating Vector **RAG** threshold retrieval (`retrieve.py`), conditional DuckDuckGo **Web Search** (`web_search.py`), Vision routing (`V`), deterministic arithmetic audit (`arithmetic.py`), self-consistency sampling, and verifier `J`.
+4. **Provider-Diverse Execution & Failover Ladders** — Executes nodes across **Groq**, **Google Gemini**, and **NVIDIA NIM** (or local **Ollama**) with live quota management, circuit breakers, real-time SSE node streaming, and cross-family separation between generators and verifier (`Gemini`).
+5. **Value-of-Computation (`VoC`) Confidence & Escalation** — Stops immediately when `confidence ≥ threshold` or `(p_next - confidence) - λ · cost ≤ 0`, escalating (`T0 → T1 → T2`, RAG, or repair) only when marginal accuracy justifies cost (`2.0%` escalation rate on `nr-auto`).
+6. **Multi-Tenant Credit Protection & BYOK (`X-BYOK-*`)** — Enforces **5 free hosted API calls** per visitor/account (`FreeCallTracker`) before automatically flashing a Bring Your Own Key dialog (`POST /v1/byok/verify`), storing keys strictly in browser `localStorage` and forwarding `X-BYOK-Groq`, `X-BYOK-Gemini`, or `X-BYOK-Nvidia` headers with zero host-quota impact.
+
+### Technical Implementation & Architecture Stack
+
+```text
+Request ──▶ RouteShield & Risk Check ──▶ Online Estimator (P(correct)) ──▶ ExecutionPlan DAG
+                                                                                 │
+   ┌─────────────────────────────────────────────────────────────────────────────┘
+   ▼
+Semantic Cache ──▶ Conditional RAG / Web Search ──▶ Tier Generation (T0..T3 / V / G)
+                                                           │
+   ┌───────────────────────────────────────────────────────┘
+   ▼
+Exact Arithmetic Audit ──▶ Cross-Family Verifier (J) ──▶ VoC Confidence Check ──▶ Escalate or Return + Learn
+```
+
+| Layer | Technologies & Frameworks Used |
+| :--- | :--- |
+| **Backend & Gateway Runtime** | Python `3.12` (`>=3.11`), **FastAPI**, **Uvicorn** (`uvloop`), **Pydantic v2**, `httpx`, OpenAI Python SDK (`>=1.40`), `uv` |
+| **Routing, ML & Tools** | NumPy, **FastEmbed** (`BAAI/bge-small-en-v1.5`) / hashing embeddings, scikit-learn, LightGBM, `ddgs` Web Search, deterministic AST arithmetic checker, SSE streaming |
+| **Persistence & Caching** | Async **SQLAlchemy 2** (`aiosqlite` SQLite / `asyncpg` PostgreSQL), Zoho Catalyst CloudScale Data Store adapter, Redis support, exact + semantic vector cache |
+| **Frontend Console & UI** | **React 19**, **TypeScript**, **Vite 8**, **Tailwind CSS v4**, React Router, **Radix UI**, Motion, GSAP, Lenis, Recharts, `cmdk`, Phosphor Icons, Sonner |
+| **AI Providers & Hosting** | **Groq**, **Google Gemini**, **NVIDIA NIM**, local **Ollama** · Deployed via **Vercel** (frontend) + **Oracle Cloud Infrastructure** (Docker + Caddy TLS reverse proxy) · Quality gates: **Ruff** + **Pytest** (`189` tests) + `tsc` |
 
 ### Live Production Deployments
 
@@ -53,7 +91,7 @@ Most LLM gateways stop at static routing or fallbacks: every prompt either hits 
   <img src="docs/media/hero.png" alt="NeuroRoute Live Production Console Landing Hero" width="100%" />
 </p>
 
-## Demo Video & Live Walkthrough
+## Working Demonstration & Video Walkthrough
 
 ### Full Hackathon Pitch Demo (Screen-Recorded + Bottom-Center Movie Subtitles + Music)
 
@@ -114,6 +152,14 @@ Dataset mix (`bench/results/latest-cloud.md`): **20** Easy Chat · **20** MMLU �
 - **`nr-auto` vs `baseline-cascade`:** **+8.0 pts higher accuracy** (`96.0%` vs `88.0%`) at **~2.0× faster median latency** (`1119.5 ms` vs `2230.5 ms`) and **100% vs 0% risk compliance**—because `nr-auto` routes hard prompts upfront and verifies selectively (`2.0%` escalations vs `21.0%`).
 - **`nr-auto` vs `baseline-knn-router`:** **+9.0 pts higher accuracy** (`96.0%` vs `87.0%`) because kNN/classifier routers only pick an LLM tier and never gate RAG retrieval, exact arithmetic checks, or cross-family verification.
 - **Self-Hosted Local Models (`models.local.yaml` via Ollama `qwen3.5:2b` / `qwen2.5:7b` / `qwen3.5:9b`):** On local weights, `nr-auto` vs `fixed-T2` achieves **92.0% vs 84.0% accuracy (+8.0 pts)**, **-75.9% lower cost/correct**, **-82.1% lower median latency (`1993.5 ms` vs `11161.5 ms`)**, and **100% risk compliance**.
+
+### Potential Impact, Use Cases & Practical Value
+
+- **Dramatic AI Infrastructure Cost & Latency Savings**: Production SaaS products typically spend 3–10× too much sending routine queries to frontier models; `nr-auto` slashes cost per correct answer by **76.8%** in the cloud and reduces median latency by **82.1%** (`1993.5 ms` vs `11161.5 ms`) on local self-hosted models.
+- **Enterprise Knowledge & Support Portals**: Automatically retrieves internal markdown policy chunks (`refund-policy.md`, `sla.md`, `oncall-runbook.md`) only when relevance thresholds pass—preventing hallucinations while skipping RAG latency on unrelated prompts.
+- **Financial, Quantitative & EdTech Copilots**: Re-computes multi-step equations deterministically at **$0.00 cost** before calling `J`, yielding `100%` GSM8K slice accuracy (`bench/results/latest-cloud.md`).
+- **Safety-Critical & Regulated AI Gateways**: Enforces Guard (`G`), cross-provider verification (`J`), prompt-injection stripping, and full trace audit logs—achieving **100%** high-risk compliance vs **0%** on single-model and baseline router pipelines.
+- **Self-Sustaining Developer Trials**: Protects operator API budgets with an enforced **5-call hosted cap** and instant client-side BYOK handoff (`X-BYOK-*`), letting teams trial NeuroRoute live without risk of host-credit depletion.
 
 ### Technical Architecture Matrix vs Alternatives
 
@@ -290,6 +336,7 @@ Open `http://127.0.0.1:7860` (`http://127.0.0.1:5173` during `vite dev`).
 ├── data/docs/              # Sample markdown documents indexed for live Knowledge RAG retrieval
 ├── docs/
 │   ├── media/              # Screen-recorded subtitled MP4 pitch, loop GIFs, and product screenshots
+│   ├── SUBMISSION.md       # Structured hackathon/project submission overview (8 evaluation criteria)
 │   ├── TECHNICAL_DESIGN.md # Detailed routing formulas, estimator calibration, and security model
 │   └── DEPLOYMENT.md       # OCI, Vercel, Render, Hugging Face, and Catalyst deployment guides
 └── website/                # React + TypeScript + Tailwind v4 marketing site & live workspace console
