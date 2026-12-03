@@ -1,25 +1,54 @@
 <div align="center">
 
-<h1>NeuroRoute</h1>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/brand-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/media/brand-light.png" />
+    <img src="docs/media/brand-dark.png" alt="NeuroRoute" height="50" />
+  </picture>
+</p>
 
-<p><strong>Self-optimizing adaptive AI inference gateway.</strong><br />
-Dynamically compiles a custom model, retrieval, verification, and safety execution graph for every prompt—instead of forcing every request through one large model.</p>
+<h3>Adaptive AI inference with pathways you can verify</h3>
 
 <p>
-  <a href="https://neuroroute-navy.vercel.app"><img src="https://img.shields.io/badge/Live_Console-neuroroute--navy.vercel.app-FF5A1F?style=for-the-badge" alt="Live Console" /></a>
-  <a href="https://129.146.16.224.nip.io/docs"><img src="https://img.shields.io/badge/API_Gateway-Swagger_%2Fdocs-18181B?style=for-the-badge" alt="API Gateway Docs" /></a>
-  <a href="https://neuroroute-navy.vercel.app/benchmarks"><img src="https://img.shields.io/badge/Cloud_Accuracy-96.0%25_(+14_pts)-16A34A?style=for-the-badge" alt="96% Cloud Accuracy" /></a>
-  <a href="https://neuroroute-navy.vercel.app/benchmarks"><img src="https://img.shields.io/badge/Cost_vs_Large--Tier--76.8%25-2563EB?style=for-the-badge" alt="-76.8% Cost vs Fixed T2" /></a>
-  <a href="#working-demonstration--video-walkthrough"><img src="https://img.shields.io/badge/Demo_Video-Subtitled_MP4-E11D48?style=for-the-badge" alt="Demo Video" /></a>
+  Send simple rewrites to fast small models while hard maths, internal docs, vision, and high-risk prompts<br />
+  trigger RAG, exact arithmetic checks, cross-family verification, and confidence-based escalation.
 </p>
 
 <p>
-  <a href="https://neuroroute-navy.vercel.app"><strong>Try Live App →</strong></a> ·
-  <a href="docs/media/neuroroute-demo.mp4"><strong>Watch Pitch Demo →</strong></a> ·
-  <a href="docs/SUBMISSION.md"><strong>Submission Brief →</strong></a> ·
-  <a href="https://neuroroute-navy.vercel.app/benchmarks"><strong>Benchmarks →</strong></a> ·
-  <a href="https://neuroroute-navy.vercel.app/developers"><strong>SDK Quickstart →</strong></a> ·
-  <a href="docs/TECHNICAL_DESIGN.md"><strong>Technical Design →</strong></a>
+  <a href="https://neuroroute-navy.vercel.app"><img src="https://img.shields.io/badge/▲%20live%20demo-neuroroute--navy.vercel.app-2563EB?style=flat" alt="Live Demo" /></a>
+  <a href="https://129.146.16.224.nip.io/docs"><img src="https://img.shields.io/badge/API%20docs-Swagger%20%2Fdocs-18181B?style=flat" alt="API Docs" /></a>
+  <a href="#technical-implementation--architecture-flowchart"><img src="https://img.shields.io/badge/tests-189%20passing-16A34A?style=flat" alt="189 Tests Passing" /></a>
+  <a href="#proposed-solution--key-features"><img src="https://img.shields.io/badge/free%20trial-5%20calls%20%2B%20BYOK-E8551F?style=flat" alt="5 Calls + BYOK" /></a>
+  <br />
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat&logo=python&logoColor=white" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/react-19-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React 19" />
+  <a href="#how-neuroroute-compares"><img src="https://img.shields.io/badge/Cloud%20Accuracy-96.0%25%20(%2B14%20pts)-18181B?style=flat" alt="96% Cloud Accuracy" /></a>
+  <a href="#how-neuroroute-compares"><img src="https://img.shields.io/badge/Cost%20vs%20T2--76.8%25-18181B?style=flat" alt="-76.8% Cost vs T2" /></a>
+  <img src="https://img.shields.io/badge/runs%20on-free%20tiers-16A34A?style=flat" alt="Runs on Free Tiers" />
+</p>
+
+<p>
+  <a href="https://neuroroute-navy.vercel.app">Try it live</a> ·
+  <a href="https://github.com/muditagrawal-alt/NeuroRoute/blob/main/docs/media/neuroroute-demo.mp4">Watch the demo</a> ·
+  <a href="#proposed-solution--key-features">Features</a> ·
+  <a href="#how-neuroroute-compares">Benchmarks</a> ·
+  <a href="#technical-implementation--architecture-flowchart">Architecture</a> ·
+  <a href="#quickstart-drop-in-openai-sdk--byok">Get started</a> ·
+  <a href="#self-hosting-locally">Deploy</a> ·
+  <a href="docs/SUBMISSION.md">Submission</a>
+</p>
+
+<br />
+
+<p>
+  <a href="https://github.com/muditagrawal-alt/NeuroRoute/blob/main/docs/media/neuroroute-demo.mp4">
+    <img src="docs/media/demo-poster.png" alt="Watch the 1½-minute NeuroRoute demo" width="880" />
+  </a>
+</p>
+
+<p>
+  Every pathway is dynamically planned, audited step by step, and stopped only when extra compute pays off.
 </p>
 
 </div>
@@ -113,10 +142,6 @@ flowchart TD
 | **Interactive Swagger Docs** | https://129.146.16.224.nip.io/docs | OpenAPI 3 specification and live request testing |
 
 ---
-
-<p align="center">
-  <img src="docs/media/hero.png" alt="NeuroRoute Live Production Console Landing Hero" width="100%" />
-</p>
 
 ## Working Demonstration & Video Walkthrough
 
@@ -219,52 +244,58 @@ Dataset mix (`bench/results/latest-cloud.md`): **20** Easy Chat · **20** MMLU �
 <table>
   <tr>
     <td width="50%" align="center">
+      <strong>Landing Hero & Live Graph Preview</strong><br />
+      <img src="docs/media/hero.png" alt="NeuroRoute Landing Hero and Live Router Preview" width="100%" />
+    </td>
+    <td width="50%" align="center">
       <strong>6-Stage Pipeline & Stop Rule</strong><br />
       <img src="docs/media/architecture-pipeline.png" alt="NeuroRoute 6-stage pipeline and VoC Stop Rule" width="100%" />
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <strong>Try It Now (Zero-Signup Sandbox)</strong><br />
       <img src="docs/media/trylive-sandbox.png" alt="Landing Try Now RAG Sandbox" width="100%" />
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center">
       <strong>Workspace-Scoped Interactive Onboarding Tour</strong><br />
       <img src="docs/media/workspace-tour.png" alt="Workspace Spotlight Tour inside Console" width="100%" />
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <strong>Playground Pathway & Exact Arithmetic Graph</strong><br />
       <img src="docs/media/playground.png" alt="Playground Live Execution Pathway and P(correct) Bars" width="100%" />
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center">
       <strong>Side-by-Side Policy Compare (`eco` vs `auto` vs `always T2`)</strong><br />
       <img src="docs/media/compare.png" alt="Compare View across eco, auto, and always T2" width="100%" />
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <strong>Full Step Audit Drawer (`Traces`)</strong><br />
       <img src="docs/media/traces.png" alt="Trace Audit Drawer showing per-step latency and confidence" width="100%" />
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center">
       <strong>Knowledge RAG Similarity Inspector</strong><br />
       <img src="docs/media/knowledge-rag.png" alt="Knowledge RAG Search Threshold Diagnostic" width="100%" />
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <strong>5/5 Free Calls Reached → BYOK Flash Card</strong><br />
       <img src="docs/media/byok-flash.png" alt="BYOK Flash Notification Card in Console" width="100%" />
     </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <strong>Pareto Frontier Benchmarks Explorer</strong><br />
-      <img src="docs/media/benchmarks.png" alt="NeuroRoute Pareto Frontier Cost vs Accuracy Plot" width="100%" />
-    </td>
     <td width="50%" align="center">
       <strong>OpenAI-Compatible SDK Quickstart</strong><br />
       <img src="docs/media/developers-sdk.png" alt="NeuroRoute OpenAI SDK Quickstart" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>Pareto Frontier Benchmarks Explorer (`eco → auto → quality`)</strong><br />
+      <img src="docs/media/benchmarks.png" alt="NeuroRoute Pareto Frontier Cost vs Accuracy Plot" width="100%" />
     </td>
   </tr>
 </table>
