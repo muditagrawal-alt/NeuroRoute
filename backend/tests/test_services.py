@@ -56,3 +56,16 @@ async def test_dry_run_without_any_provider_is_a_clean_503(settings):
     async with make_client(bare) as c:
         r = await c.post("/v1/route/plan", json=body())
         assert r.status_code == 503 and "no model provider" in r.text
+
+
+def test_retriever_ignores_hidden_appledouble_files(tmp_path):
+    from app.execution.tools.retrieve import Retriever
+    from app.routing.embeddings import HashingEmbedder
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "valid.md").write_text("# Policy\nRefund within 30 days.")
+    (docs / "._valid.md").write_bytes(b"\x00\x05\x16\x07\xa2macOS_resource_fork")
+    r = Retriever(HashingEmbedder())
+    assert r.index_dir(docs) == 1
+    assert [s["source"] for s in r.sources()] == ["valid.md"]

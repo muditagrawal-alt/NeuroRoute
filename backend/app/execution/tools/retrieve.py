@@ -30,7 +30,9 @@ class Retriever:
     def index_dir(self, docs_dir: Path) -> int:
         chunks = []
         for path in sorted(docs_dir.glob("**/*.md")):
-            chunks.extend(self._chunk(path.name, path.read_text()))
+            if path.name.startswith("."):
+                continue
+            chunks.extend(self._chunk(path.name, path.read_text(encoding="utf-8", errors="replace")))
         self.add(chunks)
         return len(chunks)
 

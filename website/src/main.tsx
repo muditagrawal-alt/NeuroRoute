@@ -66,6 +66,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="keys" element={<Keys />} />
                 <Route path="settings" element={<Settings />} />
                 <Route path="admin" element={<Admin />} />
+                <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
           </Suspense>

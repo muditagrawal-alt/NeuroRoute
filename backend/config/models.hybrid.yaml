@@ -71,7 +71,7 @@ tiers:
     model: nvidia/nemotron-3.5-super-vl-120b-a12b
     rpm: 40
   - provider: gemini
-    model: gemini-3.5-flash
+    model: gemini-3-flash-preview
     rpm: 10
     rpd: 500
     params:
@@ -96,7 +96,7 @@ tiers:
     model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
     rpm: 40
   - provider: gemini
-    model: gemini-3.5-flash
+    model: gemini-3-flash-preview
     rpm: 10
     rpd: 500
     params:
@@ -119,7 +119,7 @@ tiers:
     - text
     - image
   - provider: gemini
-    model: gemini-3.5-flash
+    model: gemini-3-flash-preview
     rpm: 10
     rpd: 500
     modalities:
@@ -147,10 +147,10 @@ tiers:
     - text
     - image
   - provider: gemini
-    model: gemini-3.5-flash
+    model: gemini-3-flash-preview
     rpm: 10
     rpd: 500
-    timeout_s: 10
+    timeout_s: 15
     modalities:
     - text
     - image

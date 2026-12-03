@@ -33,19 +33,19 @@ tiers:
   T2:  # large: hard reasoning, code (~0.5 s)
     - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: low}}
     - {provider: nvidia, model: nvidia/nemotron-3.5-super-vl-120b-a12b, rpm: 40}
-    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, params: {reasoning_effort: none}}
+    - {provider: gemini, model: gemini-3-flash-preview, rpm: 10, rpd: 500, params: {reasoning_effort: none}}
   T3:  # reasoning: maths, proofs, multi-step logic (planner sets the effort)
     - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, params: {reasoning_effort: high}}
     - {provider: nvidia, model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, rpm: 40}
-    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, params: {reasoning_effort: high}}
+    - {provider: gemini, model: gemini-3-flash-preview, rpm: 10, rpd: 500, params: {reasoning_effort: high}}
   V:   # vision (images)
     - {provider: groq, model: qwen/qwen3.8-27b, rpm: 30, rpd: 1000, tpm: 8000, modalities: [text, image], params: {reasoning_effort: none}}
     - {provider: nvidia, model: nvidia/nemotron-3.5-super-vl-120b-a12b, rpm: 40, modalities: [text, image]}
-    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, modalities: [text, image], params: {reasoning_effort: none}}
+    - {provider: gemini, model: gemini-3-flash-preview, rpm: 10, rpd: 500, modalities: [text, image], params: {reasoning_effort: none}}
   J:   # verifier: Google family, different from every generator above. Usually ~1.5 s; free-tier calls
-       # occasionally stall for 10-30 s, so each verifier gets 10 s before the next one is tried.
+       # occasionally stall for 10-30 s, so each verifier gets 10-15 s before the next one is tried.
     - {provider: gemini, model: gemini-3.5-flash-lite, rpm: 15, rpd: 1000, timeout_s: 10, modalities: [text, image]}
-    - {provider: gemini, model: gemini-3.5-flash, rpm: 10, rpd: 500, timeout_s: 10, modalities: [text, image], params: {reasoning_effort: none}}
+    - {provider: gemini, model: gemini-3-flash-preview, rpm: 10, rpd: 500, timeout_s: 15, modalities: [text, image], params: {reasoning_effort: none}}
     - {provider: groq, model: openai/gpt-oss-120b, rpm: 30, rpd: 1000, tpm: 8000, timeout_s: 10, params: {reasoning_effort: low}}
   G:   # safety guard: replies {"User Safety": "safe" | "unsafe", "Safety Categories": "..."} (see routing/risk.py)
     - {provider: nvidia, model: nvidia/llama-3.1-nemotron-safety-guard-8b-v3, rpm: 40}

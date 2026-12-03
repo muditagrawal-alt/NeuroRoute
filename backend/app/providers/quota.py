@@ -84,6 +84,9 @@ class QuotaManager:
         if status == 429:
             st.open_until = self._clock() + (retry_after if retry_after and retry_after > 0 else 60)
             return
+        if status == 400:
+            # 400 is request-specific (e.g. minimum image size or tool formatting); do not trip the circuit.
+            return
         st.failures += 1
         if st.failures >= 3 or status in (401, 403, 404):
             # Bad key / unknown model will not fix itself quickly.

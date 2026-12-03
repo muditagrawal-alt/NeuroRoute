@@ -31,6 +31,11 @@ _SUBS: list[tuple[re.Pattern, str]] = [(re.compile(p), r) for p, r in [
     (r"\\(?:approx|neq|ne|leq|geq|le|ge|sim|Rightarrow|rightarrow|implies|to)\b", "\n"),
     (r"\\(?:times|cdot|ast)\b", "*"),
     (r"\\div\b", "/"),
+    # Normalize LaTeX thousands separators (e.g. "83{,}805{,}884", "83,\!805", "83,\ 805", "83\,805")
+    # before general \, / \! whitespace replacement turns them into breaking spaces.
+    (r"(?<=\d)\{,\}(?=\d{3}(?!\d))", ","),
+    (r"(?<=\d),(?:\\[,;:! ])+\s*(?=\d{3}(?!\d))", ","),
+    (r"(?<=\d)\\[,;:]+(?=\d{3}(?!\d))", ","),
     (r"\\(?:left|right|quad|qquad)\b|\\[,;:! ]", " "),
     (r"\\[()\[\]]", " "),
     (r"\\?\$", ""),  # currency / math delimiters: "-\$65" must stay "-65"

@@ -163,3 +163,15 @@ def test_logprob_summary_focuses_on_answer_span():
     assert s["n_tokens"] == 6
     assert s["answer_prob"] < 0.5 < s["mean_prob"]
     assert summarize_logprobs([], "") is None
+
+
+def test_quota_does_not_open_circuit_on_400():
+    clock = Clock()
+    q = QuotaManager(clock=clock)
+    ref = ModelRef(tier="V", provider="groq", model="m")
+    for _ in range(5):
+        q.on_failure(ref, 400, "invalid image size")
+    assert q.available(ref)
+    for _ in range(3):
+        q.on_failure(ref, 503, "unavailable")
+    assert not q.available(ref)

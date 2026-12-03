@@ -5,10 +5,10 @@ NeuroRoute runs as one Docker image: FastAPI serves the OpenAI-compatible API, a
 The current hosted setup separates static delivery from inference:
 
 - [Web app](https://neuroroute-navy.vercel.app) is served by Vercel.
-- The API runs on an OCI VM behind Caddy with HTTPS at [141.148.177.181.nip.io](https://141.148.177.181.nip.io).
+- The API runs on an OCI VM behind Caddy with HTTPS at [129.146.16.224.nip.io](https://129.146.16.224.nip.io).
 - Vercel rewrites API paths to the OCI origin. The browser remains on the Vercel origin.
 
-The hosted API currently has no model-provider credentials configured. Health checks and the UI work, but chat completion requests need provider credentials before they can run inference.
+The hosted API uses free-tier cloud providers (Groq, Gemini, and NVIDIA) configured via the VM's runtime environment. Health checks, authentication, console traces, and chat completions run against the OCI backend.
 
 ## Production configuration
 
@@ -96,7 +96,7 @@ OCI hosts the backend in an isolated VM and network, with Caddy handling HTTPS. 
 
 After each API deployment, verify both the direct origin and the Vercel proxy:
 
-    curl -fsS https://141.148.177.181.nip.io/healthz
+    curl -fsS https://129.146.16.224.nip.io/healthz
     curl -fsS https://neuroroute-navy.vercel.app/healthz
     curl -fsS https://neuroroute-navy.vercel.app/auth/session
     curl -fsS https://neuroroute-navy.vercel.app/app/traces >/dev/null

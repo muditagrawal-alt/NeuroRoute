@@ -6,7 +6,7 @@
 
 Most model routers choose a model before generation. NeuroRoute can also choose retrieval, tools, modality-aware models, verification, and a compute budget. It records each decision and escalates only when the expected quality gain justifies the remaining budget.
 
-The hosted [web app](https://neuroroute-navy.vercel.app) and [API health endpoint](https://neuroroute-navy.vercel.app/healthz) are live. The hosted API currently has no provider credentials configured, so chat inference is not enabled there yet.
+The hosted [web app](https://neuroroute-navy.vercel.app) and [API health endpoint](https://neuroroute-navy.vercel.app/healthz) are live and connected to the OCI backend with Groq, Gemini, and NVIDIA free-tier providers configured.
 
 ## What it does
 
@@ -137,7 +137,7 @@ The gateway and web console can run together from one Docker image. See the [dep
 Current production URLs:
 
 - Web app: https://neuroroute-navy.vercel.app
-- API origin: https://141.148.177.181.nip.io
+- API origin: https://129.146.16.224.nip.io
 
 ## Repository map
 
