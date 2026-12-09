@@ -13,7 +13,7 @@ RUN npm run build
 
 # Stage 2: install Python dependencies in a build-only image. Keeping uv and its wheel cache
 # out of the runtime image is important for hosts with small AppSail disk allocations.
-FROM python:3.12-slim-bookworm AS backend-deps
+FROM python:3.13-slim-bookworm AS backend-deps
 
 # Catalyst AppSail is CPU-only and limited to 2 GB memory. Its container can omit optional
 # local-ML dependencies and use the hashing embedder; normal builds retain the full profile.
@@ -35,7 +35,7 @@ RUN mkdir -p /app/.cache
 
 # Stage 3: runtime. The app and writable data paths are owned by the unprivileged user at
 # copy time, avoiding a recursive chown layer that duplicates the entire dependency tree.
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 ARG NR_EMBEDDER=fastembed
 ARG NR_STORAGE_BACKEND=sqlalchemy
 
