@@ -24,7 +24,7 @@ tools = ["ddgs>=6.0"]
 postgres = ["asyncpg>=0.29"]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+dev = ["pytest>=9.2.0", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
